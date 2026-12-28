@@ -1,0 +1,27 @@
+{
+  "name": "bella-fast",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "export:car": "blender -b models/car1_3d.blend --python scripts/export_car.py -- models/car1.glb && sh art/make.sh car",
+    "test": "bun test",
+    "art": "sh art/make.sh"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/bowlby-one": "^6.0.0",
+    "@fontsource/carter-one": "^6.0.0",
+    "@fontsource/lilita-one": "^6.0.0",
+    "@fontsource/titan-one": "^6.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+    <title>Bella Fast! - DEMO</title>
+    <meta name="description" content="Bella Fast! è un gioco di corse arcade nel browser: sali a bordo di una piccola utilitaria italiana e sfreccia per le strade della Pianura Padana." />
+    <meta name="theme-color" content="#1a4fa3" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/icons/favicon.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Bella Fast!" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="ui" data-screen="loading" data-device="keyboard">
+      <section class="loading" aria-live="polite">
+        <img id="loading-art" alt="" />
+        <div class="road" role="progressbar" aria-label="Caricamento" aria-valuemin="0" aria-valuemax="100"><i id="loading-bar"></i></div>
+        <p id="loading-note">Si scalda il motore</p>
+      </section>
+
+      <section class="title">
+        <h1 class="logo" aria-label="Bella Fast!"><span data-text="Bella">Bella</span><span data-text="Fast!">Fast!</span></h1>
+        <p class="demo">DEMO</p>
+        <button class="sign" data-do="next" data-first>Nuova partita</button>
+        <button class="sign" data-do="install" id="install" hidden>Installa</button>
+        <p class="news" id="news" role="status" hidden></p>
+      </section>
+
+      <section class="garage">
+        <h2 class="board">Scegli l'auto</h2>
+        <div class="card">
+          <p class="plate"><b>PV</b> <span id="car-name"></span></p>
+          <p class="about" id="car-about"></p>
+        </div>
+        <nav>
+          <button class="sign back" data-do="back">Indietro</button>
+          <button class="sign" data-do="next" data-first>Avanti</button>
+        </nav>
+      </section>
+
+      <section class="track">
+        <h2 class="board">Scegli il percorso</h2>
+        <div class="desk">
+          <figure class="postcard">
+            <img id="card-photo" alt="" />
+            <figcaption><span class="greeting">Saluti dalla</span><span class="place" id="track-name"></span></figcaption>
+            <span class="stamp" aria-hidden="true"><canvas id="stamp-map" width="220" height="260"></canvas></span>
+          </figure>
+          <div class="choices">
+            <fieldset id="modes"><legend>Percorso</legend></fieldset>
+            <fieldset id="lights"><legend>Condizioni</legend></fieldset>
+          </div>
+        </div>
+        <nav>
+          <button class="sign back" data-do="back">Indietro</button>
+          <button class="sign go" data-do="next" data-first>Bella Fast!</button>
+        </nav>
+      </section>
+
+      <section class="hud" aria-hidden="true" data-finger>
+        <div class="laps" id="laps">
+          <div class="lap"><span>Giro</span><b id="lap">Via!</b></div>
+          <div class="now" id="time">-:--.--</div>
+          <dl><dt>Ultimo</dt><dd id="last">-:--.--</dd><dt>Migliore</dt><dd id="best">-:--.--</dd></dl>
+        </div>
+        <canvas id="map" width="460" height="460" data-finger></canvas>
+        <div id="dial" data-finger></div>
+        <div id="stick" data-finger><i><b></b></i></div>
+        <div class="keys" id="keys">
+          <p><span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span class="pad"><kbd>RT</kbd><kbd>LT</kbd><kbd>L</kbd></span><span class="touch"><kbd>Leva</kbd></span>Guida</p>
+          <p class="touch" id="tilt-key"><span><kbd>Inclina</kbd></span>Aiuta a sterzare</p>
+          <p><span class="kb"><kbd>O</kbd></span><span class="pad"><kbd>LT</kbd></span><span class="touch"><kbd>Leva giù</kbd></span>Freno</p>
+          <p><span class="kb"><kbd>P</kbd></span><span class="pad"><kbd>A</kbd></span><span class="touch"><kbd>Tachimetro</kbd></span>Nitro</p>
+          <p><span class="kb"><kbd>Tab</kbd></span><span class="pad"><kbd>Y</kbd></span><span class="touch"><kbd>Due tocchi</kbd></span>Visuale</p>
+          <p class="keyed"><span class="kb"><kbd>R</kbd></span><span class="pad"><kbd>Back</kbd></span>In strada</p>
+          <p><span class="kb"><kbd>H</kbd></span><span class="pad"><kbd>X</kbd></span><span class="touch"><kbd>Auto</kbd></span>Clacson</p>
+          <p><span class="kb"><kbd>Esc</kbd></span><span class="pad"><kbd>Start</kbd></span><span class="touch"><kbd>Mappa</kbd></span>Pausa</p>
+        </div>
+        <p id="shout" role="status"></p>
+        <p id="fps" hidden></p>
+      </section>
+
+      <section class="pause">
+        <h2 class="board">Pausa</h2>
+        <nav>
+          <button class="sign" data-do="resume" data-first>Riprendi</button>
+          <button class="sign" data-do="rescue">Rimetti in strada</button>
+          <button class="sign" data-do="restart">Ricomincia</button>
+          <button class="sign" data-do="mute" id="mute"></button>
+          <button class="sign touch" data-do="tilt" id="tilt"></button>
+          <button class="sign back" data-do="menu">Torna al menu</button>
+        </nav>
+      </section>
+
+      <p class="hints"><span class="kb"><kbd>Invio</kbd> conferma <kbd>Esc</kbd> indietro</span><span class="pad"><kbd>A</kbd> conferma <kbd>B</kbd> indietro</span></p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
