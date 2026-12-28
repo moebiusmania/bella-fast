@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Bella Fast: an arcade racing game in the browser (TypeScript + three.js, Vite, Bun), set in Italy's Po Valley, driving a small Fiat Panda-style car. The look is that of an animated film (Pixar-like): soft luminous daylight, fat rounded shapes, pastel sheds. The first (and so far only) map is a fictional industrial zone; more Po Valley maps may follow, so keep map-specific data in `src/maps/<map>/` and out of general code. Interface text is Italian. Not a git repository.
+Bella Fast: an arcade racing game in the browser (TypeScript + three.js, Vite, Bun), set in Italy's Po Valley, driving a small Fiat Panda-style car. The look is that of an animated film (Pixar-like): soft luminous daylight, fat rounded shapes, pastel sheds. The first (and so far only) map is a fictional industrial zone; more Po Valley maps may follow, so keep map-specific data in `src/maps/<map>/` and out of general code. Interface text is Italian.
 
 ## Saving tokens
 
