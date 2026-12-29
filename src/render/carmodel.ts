@@ -11,6 +11,14 @@ export const WHEEL_RADIUS = 0.32;
 /** How the lamps shine, 0..1 each. */
 export const lamps = { head: { value: 0 }, tail: { value: 0 }, brake: { value: 0 }, blinkL: { value: 0 }, blinkR: { value: 0 }, dirt: { value: 0 } };
 
+/** A car's paint: the colour as seen (sRGB), how much of it is metal flake, how soft its mirror is. */
+export interface Lacquer {
+  color: string;
+  metal: number;
+  rough: number;
+}
+const lacquer = { lacquer: { value: new THREE.Color() }, flake: { value: 0 }, satin: { value: 0 } };
+
 const TABLE = (() => {
   const n = spec.materials.length;
   const list = (f: (m: (typeof spec.materials)[number]) => number) => `float[${n}](${spec.materials.map((m) => f(m).toFixed(3)).join(', ')})`;
@@ -34,7 +42,7 @@ function bodyMaterial(): THREE.MeshPhysicalMaterial {
   m.defines = { ...m.defines, OWN_LIGHTS: '' };
   return finish(m, {
     key: 'hero',
-    uniforms: { ...lamps, clearly: stageUniforms.clearly, stageOn: stage.on, stageAbove: stage.above, stageBelow: stage.below, stageKey: stage.key, stageFrom: stage.from },
+    uniforms: { ...lamps, ...lacquer, clearly: stageUniforms.clearly, stageOn: stage.on, stageAbove: stage.above, stageBelow: stage.below, stageKey: stage.key, stageFrom: stage.from },
     vertexHead: /* glsl */ `
       attribute vec4 paint; attribute vec4 seen;
       uniform float stageOn; uniform vec3 stageAbove, stageBelow;
@@ -42,7 +50,7 @@ function bodyMaterial(): THREE.MeshPhysicalMaterial {
       ${LIGHT}`,
     vertex: 'vPaint = toLinear(paint.rgb); vPart = floor(paint.a * 255.0 + 0.5); vOwn = position;',
     vertexEnd: 'vBaked = stageOn > 0.5 ? stageAbove * seen.x + stageBelow * seen.y : standingLight(vWorld, seen.xy);',
-    head: `${TABLE}\nuniform float stageOn; uniform vec3 stageKey, stageFrom;\nuniform float head, tail, brake, blinkL, blinkR, dirt, clearly;\ncentroid varying vec3 vPaint; centroid varying vec3 vBaked; varying vec3 vOwn; flat varying float vPart;`,
+    head: `${TABLE}\nuniform float stageOn; uniform vec3 stageKey, stageFrom;\nuniform float head, tail, brake, blinkL, blinkR, dirt, clearly, flake, satin;\nuniform vec3 lacquer;\ncentroid varying vec3 vPaint; centroid varying vec3 vBaked; varying vec3 vOwn; flat varying float vPart;`,
     surface: /* glsl */ `
       int part = int(vPart + 0.5);
       float kind = KIND[part];
@@ -54,8 +62,12 @@ function bodyMaterial(): THREE.MeshPhysicalMaterial {
       if (kind == 1.0) {
         // Lacquer, with the dust of the yards thrown up along the sills.
         coat = 1.0;
+        diffuseColor.rgb = lacquer;
+        metal = flake;
+        rough = satin;
         float splash = smoothstep(0.62, 0.2, vOwn.y + (fnoise(vOwn.zy * 5.0) - 0.5) * 0.35) * dirt;
         diffuseColor.rgb = mix(diffuseColor.rgb, EARTH * 0.8, splash * 0.75);
+        metal *= 1.0 - splash;
         coat *= 1.0 - splash;
       } else if (kind == 2.0) glowing = vec3(1.0, 0.92, 0.76) * head * 7.0;
       else if (kind == 3.0) { coat = 0.6; glowing = vec3(1.0, 0.035, 0.012) * (tail * 1.3 + brake * 5.5); }
@@ -122,7 +134,7 @@ export class CarModel {
   readonly seat = new THREE.Object3D();
 
   constructor(models: Pack<ModelsHead>, depth: THREE.Material) {
-    const paint = bodyMaterial();
+    const body = bodyMaterial();
     const mesh = (name: string, material: THREE.Material, casts = true) => {
       const { geometry } = modelGeometry(models, `hero_${name}`);
       const m = new THREE.Mesh(geometry, material);
@@ -135,8 +147,8 @@ export class CarModel {
     this.body.rotation.order = 'YXZ';
     const glass = mesh('glass', glassMaterial(), false);
     glass.renderOrder = 30;
-    this.steering.add(mesh('steer', paint));
-    this.body.add(mesh('body', paint), glass, this.steering, this.seat);
+    this.steering.add(mesh('steer', body));
+    this.body.add(mesh('body', body), glass, this.steering, this.seat);
     this.object.add(this.body, this.shade);
     this.wheels = Object.fromEntries(
       (Object.keys(WHEELS) as WheelName[]).map((k) => {
@@ -145,13 +157,19 @@ export class CarModel {
         const [x, y, z] = spec.pivots[WHEELS[k]];
         g.position.set(x, y, z);
         g.userData.rest = g.position.clone();
-        g.add(mesh(k, paint));
+        g.add(mesh(k, body));
         this.object.add(g);
         return [k, g];
       }),
     ) as Record<WheelName, THREE.Group>;
     this.steering.position.fromArray(spec.pivots.Steering_Wheel);
     this.seat.position.set(0.33, 1.33, -0.1);
+  }
+
+  paint(p: Lacquer) {
+    lacquer.lacquer.value.set(p.color);
+    lacquer.flake.value = p.metal;
+    lacquer.satin.value = p.rough;
   }
 
   /** Turns the wheel in the driver's hands, by an angle in radians. */

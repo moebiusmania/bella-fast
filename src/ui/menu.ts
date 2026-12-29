@@ -1,6 +1,7 @@
 import { buildLevel, type Mode } from '../maps/zona';
 import type { Device } from '../game/input';
 import type { MoodName } from '../render/moods';
+import type { Lacquer } from '../render/carmodel';
 import { Minimap } from './minimap';
 
 export type Screen = 'loading' | 'title' | 'garage' | 'track' | 'drive' | 'pause';
@@ -8,7 +9,15 @@ export type Action = 'next' | 'back' | 'resume' | 'rescue' | 'restart' | 'mute' 
 export type Way = 'up' | 'down' | 'left' | 'right';
 
 /** On offer. One car and one place for now. */
-const CAR = { name: 'HOBBY-T', about: '100 km/h su strada, 150 con il nitro. In acqua galleggia.' };
+const CAR = {
+  name: 'HOBBY-T',
+  about: '100 km/h su strada, 150 con il nitro. In acqua galleggia.',
+  // The paints this car comes in, its own; the first is how it leaves the works.
+  paints: [
+    { id: 'silver', name: 'Grigio metallizzato', color: '#c3cad3', metal: 0.5, rough: 0.28 },
+    { id: 'pearl', name: 'Bianco metallizzato', color: '#f6f8fa', metal: 0.35, rough: 0.22 },
+  ] satisfies (Lacquer & { id: string; name: string })[],
+};
 const TRACK = 'Zona industriale';
 const MODES: { mode: Mode; name: string; about: string }[] = [
   { mode: 'open', name: 'Area di pratica', about: 'Giri dove vuoi, senza tempo.' },
@@ -30,6 +39,7 @@ export class Menu {
   screen: Screen = 'loading';
   mode: Mode;
   light: MoodName;
+  paint = CAR.paints[0];
   private root = $('ui');
 
   constructor(
@@ -41,6 +51,7 @@ export class Menu {
     $('car-name').textContent = CAR.name;
     $('car-about').textContent = CAR.about;
     $('track-name').textContent = TRACK;
+    for (const p of CAR.paints) this.option('paints', p.id, `<i style="background:${p.color}"></i>${p.name}`, () => (this.paint = p));
     for (const { mode, name, about } of MODES) this.option('modes', mode, `${name}<small>${about}</small>`, () => (this.mode = mode));
     for (const { light, name } of LIGHTS) this.option('lights', light, `<img src="${photo(light)}" alt="">${name}`, () => (this.light = light));
     for (const b of this.root.querySelectorAll<HTMLElement>('[data-do]')) b.addEventListener('click', () => this.act(b.dataset.do as Action));
@@ -69,7 +80,7 @@ export class Menu {
   }
 
   private reflect() {
-    for (const b of this.root.querySelectorAll<HTMLElement>('.option')) b.setAttribute('aria-checked', String(b.dataset.value === this.mode || b.dataset.value === this.light));
+    for (const b of this.root.querySelectorAll<HTMLElement>('.option')) b.setAttribute('aria-checked', String([this.mode, this.light, this.paint.id].includes(b.dataset.value!)));
     const img = $<HTMLImageElement>('card-photo');
     if (!img.src.endsWith(photo(this.light))) img.src = photo(this.light);
     Minimap.stamp($<HTMLCanvasElement>('stamp-map'), buildLevel(this.mode));

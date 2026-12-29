@@ -80,6 +80,7 @@ menu.progress(0.93);
 const garage = await Garage.load(renderer, world.sky.environment!, `${import.meta.env.BASE_URL}zona/garage.bin`);
 world.shine(); // loading the garage lit it
 const model = new CarModel(world.models, depthMaterial());
+model.paint(menu.paint);
 const rig = new Rig(model);
 const fx = new Effects(world, model);
 let session: Session;
@@ -324,6 +325,7 @@ function showGarage(dt: number) {
   const { lookX } = input.read();
   swing += ((calm ? 0 : 0.35) - swing) * ease(1.2, dt);
   spin += (swing + lookX * 2.4) * dt;
+  model.paint(menu.paint);
   garage.turn(model, spin);
   const c = showroom;
   // The choice of road is made at the same bench: the camera only steps aside.
