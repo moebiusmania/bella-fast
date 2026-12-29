@@ -15,7 +15,7 @@ import numpy as np
 
 import zona as Z
 
-rnd = random.Random(1983)  # the year of the first 45 hp ones
+rnd = random.Random(1982)  # the year of the first 45 hp ones
 
 NAMES = [
     "Matite Arcobaleno", "Leghe Leggere", "Gomme Gommosi & Figli", "Bulloneria Padana", "Trafilerie Nebbiolina",

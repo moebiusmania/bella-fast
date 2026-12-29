@@ -121,7 +121,7 @@ for n in ("Front_Plate", "Rear_Plate"):
     front = n == "Front_Plate"
     k = mesh.Kit()
     with k.at((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2] if front else lo[2], 0 if front else np.pi):
-        signs.letters(k, "PV 1983", 0, 0, 0.0, (hi[0] - lo[0]) * 0.84, (hi[1] - lo[1]) * 0.6, "#26262c", font=3, depth=0.004)
+        signs.letters(k, "PV 1982", 0, 0, 0.0, (hi[0] - lo[0]) * 0.84, (hi[1] - lo[1]) * 0.6, "#26262c", font=3, depth=0.004)
     a = k.arrays()
     b = parts["body"]
     parts["body"] = [np.concatenate([b[0], a[0]]), np.concatenate([b[1], a[1]]), np.concatenate([b[2], np.full(len(a[0]), NAMES.index("Black"))]), np.concatenate([b[3], a[6] + len(b[0])])]

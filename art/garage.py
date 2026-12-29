@@ -152,7 +152,7 @@ def flag(w, h):
             if (i + j) % 2:
                 a, b = -w / 2 + w * i / 4, h * 0.3 + h * 0.62 * j / 5
                 k.quad((a, b, 0.002), (a + w / 4, b, 0.002), (a + w / 4, b + h * 0.62 / 5, 0.002), (a, b + h * 0.62 / 5, 0.002), INK)
-    signs.letters(k, "PAVIA 1983", 0, h * 0.15, 0, w * 0.86, 0.15, RED, 0, depth=0.01)
+    signs.letters(k, "PAVIA 1982", 0, h * 0.15, 0, w * 0.86, 0.15, RED, 0, depth=0.01)
 
 
 def bend(w, h):
