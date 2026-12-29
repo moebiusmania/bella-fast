@@ -28,7 +28,7 @@ const LIGHTS: { light: MoodName; name: string }[] = [
   { light: 'night', name: 'Notte' },
   { light: 'fog', name: 'Nebbia' },
 ];
-const NOTES = ['Si scalda il motore', 'Si gonfiano le gomme', 'Si dà una lucidata', 'Si alza la sbarra'];
+const NOTES = ['Si scalda il motore', 'Si gonfiano le gomme', 'Si dà una lucidata', 'Si fa il pieno'];
 const PAINTINGS = [1444986486, 2540206707, 3870801744].map((n) => `${import.meta.env.BASE_URL}loading/zona_industriale_${n}.webp`);
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
