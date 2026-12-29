@@ -16,13 +16,21 @@ export class Attract {
   private yaw = 0;
   private side = 1;
 
+  /** Back to the first shot, for a car that has been put somewhere else. */
+  restart() {
+    this.shot = -1;
+    this.left = 0;
+  }
+
   /** Returns true on a cut. */
   update(car: Car, track: Track, dt: number): boolean {
     const c = this.camera;
     const at = new THREE.Vector3(car.x, car.y, car.z);
     const kind = REEL[Math.max(0, this.shot) % REEL.length][0];
     this.left -= dt;
-    const gone = kind === 'roadside' && this.shot >= 0 && this.left < 6 && at.distanceTo(this.spot) > 46;
+    // A camera that stands still loses the car: round a bend, or too far down the road once it has gone by.
+    const passed = (this.spot.x - car.x) * -Math.sin(car.heading) + (this.spot.z - car.z) * -Math.cos(car.heading) < 0;
+    const gone = kind === 'roadside' && this.shot >= 0 && ((passed && at.distanceTo(this.spot) > 46) || !sees(track, this.spot, car.x, car.z));
     const cut = this.left <= 0 || gone;
     if (cut) {
       this.shot++;
@@ -30,14 +38,7 @@ export class Attract {
       this.left = seconds;
       this.side = -this.side;
       this.yaw = car.heading;
-      if (next === 'roadside') {
-        const s = track.project(car.x, car.z).s + 62 + Math.max(0, car.speed);
-        const i = track.indexAt(s);
-        const [x, z] = track.pts[i];
-        const [tx, tz] = track.dir[i];
-        const off = this.side * (WALL_OFFSET - 1.6);
-        this.spot.set(x + tz * off, 1.1 + Math.random() * 1.4, z - tx * off);
-      }
+      if (next === 'roadside') this.stand(car, track);
     }
     const now = REEL[this.shot % REEL.length][0];
     this.yaw += Math.atan2(Math.sin(car.heading - this.yaw), Math.cos(car.heading - this.yaw)) * ease(2.6, dt);
@@ -57,4 +58,26 @@ export class Attract {
     c.fov = fov;
     return cut;
   }
+
+  /** A place beside the road ahead, as far as the car can be watched all the way there. */
+  private stand(car: Car, track: Track) {
+    const from = track.project(car.x, car.z).s;
+    const off = this.side * (WALL_OFFSET - 1.6);
+    for (let ahead = 20 + 0.8 * Math.max(0, car.speed); ; ahead -= 4) {
+      const i = track.indexAt(from + ahead);
+      const [x, z] = track.pts[i];
+      const [tx, tz] = track.dir[i];
+      this.spot.set(x + tz * off, 1.1 + Math.random() * 1.4, z - tx * off);
+      let clear = sees(track, this.spot, car.x, car.z);
+      for (let a = 4; clear && a <= ahead; a += 4) clear = sees(track, this.spot, ...track.pts[track.indexAt(from + a)]);
+      if (clear || ahead <= 8) return;
+    }
+  }
+}
+
+/** Whether the line from the camera to a place stays between the barriers: trees and sheds all stand beyond them. */
+function sees(track: Track, eye: THREE.Vector3, x: number, z: number): boolean {
+  const n = Math.ceil(Math.hypot(x - eye.x, z - eye.z) / 2);
+  for (let k = 1; k < n; k++) if (Math.abs(track.project(eye.x + ((x - eye.x) * k) / n, eye.z + ((z - eye.z) * k) / n).d) > WALL_OFFSET) return false;
+  return true;
 }

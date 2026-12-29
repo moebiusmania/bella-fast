@@ -14,8 +14,8 @@ const CAR = {
   about: '100 km/h su strada, 150 con il nitro. In acqua galleggia.',
   // The paints this car comes in, its own; the first is how it leaves the works.
   paints: [
-    { id: 'silver', name: 'Grigio metallizzato', color: '#c3cad3', metal: 0.5, rough: 0.28 },
-    { id: 'pearl', name: 'Bianco metallizzato', color: '#f6f8fa', metal: 0.35, rough: 0.22 },
+    { id: 'silver', name: 'Grigio', color: '#c3cad3', metal: 0.5, rough: 0.28 },
+    { id: 'pearl', name: 'Bianco', color: '#f6f8fa', metal: 0.35, rough: 0.22 },
   ] satisfies (Lacquer & { id: string; name: string })[],
 };
 const TRACK = 'Zona industriale';

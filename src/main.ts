@@ -106,6 +106,7 @@ function enter(mode: Mode) {
   session = new Session(world.level);
   if (pose) session.car.place({ x: pose[0], z: pose[1], heading: pose[2] });
   rig.still();
+  rig.update(session.car, 0); // the model stands where the car does, even if nothing moves it after (reduced motion)
   fx.clear();
   fx.relight();
   chase.settle(session.car);
@@ -145,6 +146,7 @@ async function light(name: MoodName) {
 async function title() {
   await light(moodFromUrl(q) ?? 'day');
   enter('track');
+  attract.restart();
   hush();
   menu.show('title');
   freshen();
