@@ -1,6 +1,7 @@
 #!/bin/sh
 # Rebuilds the game's art after a change. Blender and Python only; the steps in between stay in art/build.
 #   sh art/make.sh car              the car (after bun run export:car), parked cars included
+#   sh art/make.sh protector        the PROTECTOR (after a change to models/protector.blend)
 #   sh art/make.sh ufo              the UFO (after a change to models/ufo.blend)
 #   sh art/make.sh garage           the workshop of the menus
 #   sh art/make.sh town             plan, buildings, roads, props; then relight: `light` as well
@@ -14,6 +15,7 @@ b() { # runs a Blender script, shows only what it has to say
   grep -E '^(ART|CAR|GLYPHS|TREES)' "build/$1.log" | grep -v HIP | tail -3 || true
 }
 car() { b car.py; b light.py -- props 256; }
+protector() { b protector.py; }
 ufo() { b ufo.py; }
 garage() { b garage.py -- 256; }
 town() { python3 plan.py; python3 ground.py ../public/zona/ground.webp; b basin.py; python3 zone.py; b light.py -- props 256; }
@@ -28,6 +30,7 @@ what=${1:-help}
 [ $# -gt 0 ] && shift
 case $what in
   car) car; python3 pack.py models ;;
+  protector) protector; python3 pack.py models ;;
   ufo) ufo; python3 pack.py models ;;
   garage) garage; python3 pack.py garage ;;
   town) town; python3 pack.py town models ;;
@@ -35,8 +38,8 @@ case $what in
   all)
     python3 textures.py ../public/zona
     b glyphs.py; b trees.py; b clouds.py; python3 sky.py
-    b car.py; ufo; town; garage
+    b car.py; protector; ufo; town; garage
     python3 pack.py town models garage
     light day night fog ;;
-  *) sed -n '2,9p' make.sh ;;
+  *) sed -n '2,10p' make.sh ;;
 esac

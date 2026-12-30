@@ -3,17 +3,27 @@ import hobby from './car.json';
 import { modelGeometry, type ModelsHead } from './crowd';
 import { materials } from './materials.json';
 import type { Pack } from './pack';
+import protector from './protector.json';
 import { U, finish } from './shade';
 import ufo from './ufo.json';
 
 type WheelName = 'fl' | 'fr' | 'rl' | 'rr';
-const WHEELS: Record<WheelName, keyof typeof hobby.pivots> = { fl: 'Wheel_FL', fr: 'Wheel_FR', rl: 'Wheel_RL', rr: 'Wheel_RR' };
-export const WHEEL_RADIUS = 0.32;
+const WHEELS: WheelName[] = ['fl', 'fr', 'rl', 'rr'];
 
-export type CarName = 'hobby' | 'ufo';
+export type CarName = 'hobby' | 'protector' | 'ufo';
+/** What it sounds like: see src/game/audio.ts. */
+export type Voice = 'twin' | 'diesel' | 'saucer';
 type Place = [number, number, number];
 
-/** Where things are on a car. Things in pairs: the left one, the other is its mirror image. */
+export interface Wheels {
+  at: Record<WheelName, Place>;
+  radius: number;
+  tread: number; // half the width of the mark they leave
+  /** How quickly the body answers on its springs: 1 for a light car, less for a heavy one. */
+  spring: number;
+}
+
+/** Where things are on a car, and what is its own. Things in pairs: the left one, the other is its mirror image. */
 interface Build {
   parts: string; // what its parts are called in models.bin
   steering: { at: Place; axis: Place };
@@ -21,7 +31,11 @@ interface Build {
   seat: Place;
   /** A driver one can see, whose head turns about its neck. */
   neck?: Place;
-  wheels: boolean;
+  /** None: it hovers. */
+  wheels: Wheels | null;
+  voice: Voice;
+  /** How much further back and higher than usual it is followed, for the road to be seen past it. */
+  room: [number, number];
   /** Half its width, its height, half its length: what the motion blur leaves sharp. */
   size: Place;
   beam: Place; // where the light of both headlamps comes from
@@ -30,24 +44,42 @@ interface Build {
   pipe: Place; // where the nitro comes out
 }
 const place = (a: number[]) => a as Place;
-const BUILDS: Record<CarName, Build> = {
+const wheelsAt = (p: typeof hobby.pivots) => ({ fl: place(p.Wheel_FL), fr: place(p.Wheel_FR), rl: place(p.Wheel_RL), rr: place(p.Wheel_RR) });
+export const BUILDS: Record<CarName, Build> = {
   hobby: {
     parts: 'hero',
     steering: { at: place(hobby.pivots.Steering_Wheel), axis: place(hobby.steerAxis) },
     seat: [0.33, 1.33, -0.1],
-    wheels: true,
+    wheels: { at: wheelsAt(hobby.pivots), radius: 0.32, tread: 0.085, spring: 1 },
+    voice: 'twin',
+    room: [0, 0],
     size: [1.05, 1.75, 1.95],
     beam: [0, 0.62, 1.55],
     tail: [0, 0.6, -1.75],
     headlamp: [0.53, 0.63, 1.72],
     pipe: [0.36, 0.3, -1.76],
   },
+  protector: {
+    parts: 'protector',
+    steering: { at: place(protector.pivots.Steering_Wheel), axis: place(protector.steerAxis) },
+    seat: [0.43, 1.47, -0.14],
+    wheels: { at: wheelsAt(protector.pivots), radius: 0.4, tread: 0.11, spring: 0.72 },
+    voice: 'diesel',
+    room: [0.3, 0.55],
+    size: [1.1, 2.15, 2.15],
+    beam: [0, 0.89, 1.75],
+    tail: [0, 0.8, -1.9],
+    headlamp: [0.607, 0.89, 1.72],
+    pipe: [0.47, 0.375, -1.92],
+  },
   ufo: {
     parts: 'ufo',
     steering: { at: place(ufo.pivots.Steering_Wheel), axis: place(ufo.steerAxis) },
     seat: [0, 1.27, -0.08],
     neck: place(ufo.pivots.Driver_Head),
-    wheels: false,
+    wheels: null,
+    voice: 'saucer',
+    room: [0, 0],
     size: [1.55, 2.05, 1.55],
     beam: [0, 0.7, 1.5],
     tail: [0, 0.65, -1.5],
@@ -55,6 +87,8 @@ const BUILDS: Record<CarName, Build> = {
     pipe: [0.3, 0.5, -1.33],
   },
 };
+
+export const carNames = Object.keys(BUILDS) as CarName[];
 
 /** How the lamps shine, 0..1 each. `chase` is how many times the bulbs have gone round, `under` how hard the hover ring glows. */
 export const lamps = { head: { value: 0 }, tail: { value: 0 }, brake: { value: 0 }, blinkL: { value: 0 }, blinkR: { value: 0 }, dirt: { value: 0 }, chase: { value: 0 }, under: { value: 1 } };
@@ -147,7 +181,9 @@ function glassMaterial(): THREE.MeshPhysicalMaterial {
 const stageUniforms = { stageOn: stage.on, stageAbove: stage.above, stageBelow: stage.below, clearly: { value: 0 } };
 
 /** The dark under the car, softest at its edges: what tells the eye that it touches the ground. */
-function underneath(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+function underneath({ at, tread }: Wheels, length: number): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  const [track, , front] = at.fl;
+  const f = (v: number) => v.toFixed(3);
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(3.4, 5.4).rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
@@ -163,9 +199,9 @@ function underneath(): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
         varying vec2 vAt;
         float box(vec2 p, vec2 h, float r) { vec2 d = abs(p) - h + r; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r; }
         void main() {
-          float under = 1.0 - smoothstep(-0.55, 0.5, box(vAt, vec2(0.86, 1.72), 0.3));
-          vec2 w = vec2(abs(vAt.x) - 0.655, vAt.y > 0.0 ? vAt.y - 1.09 : vAt.y + 1.18);
-          float wheel = 1.0 - smoothstep(-0.06, 0.12, box(w, vec2(0.11, 0.17), 0.05));
+          float under = 1.0 - smoothstep(-0.55, 0.5, box(vAt, vec2(${f(track + 0.205)}, ${f(length)}), 0.3));
+          vec2 w = vec2(abs(vAt.x) - ${f(track)}, vAt.y > 0.0 ? vAt.y - ${f(front)} : vAt.y + ${f(-at.rl[2])});
+          float wheel = 1.0 - smoothstep(-0.06, 0.12, box(w, vec2(${f(tread + 0.025)}, 0.17), 0.05));
           gl_FragColor = vec4(0.012, 0.01, 0.02, max(under * under * 0.8, wheel * 0.9) * depth);
         }`,
     }),
@@ -227,7 +263,7 @@ export class CarModel {
   ) {
     const build = (this.build = BUILDS[name]);
     this.steerAxis = new THREE.Vector3(...build.steering.axis);
-    this.shade = build.wheels ? underneath() : aura();
+    this.shade = build.wheels ? underneath(build.wheels, build.size[2] - 0.23) : aura();
     const body = bodyMaterial(!build.wheels);
     const mesh = (name: string, material: THREE.Material, casts = true) => {
       const { geometry } = modelGeometry(models, `${build.parts}_${name}`);
@@ -245,10 +281,10 @@ export class CarModel {
     this.body.add(mesh('body', body), glass, this.steering, this.seat);
     this.object.add(this.body, this.shade);
     if (build.wheels)
-      for (const k of Object.keys(WHEELS) as WheelName[]) {
+      for (const k of WHEELS) {
         const g = new THREE.Group();
         g.rotation.order = 'YXZ';
-        g.position.fromArray(hobby.pivots[WHEELS[k]]);
+        g.position.set(...build.wheels.at[k]);
         g.userData.rest = g.position.clone();
         g.add(mesh(k, body));
         this.object.add(g);

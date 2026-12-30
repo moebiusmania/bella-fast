@@ -88,6 +88,8 @@ export class ChaseCamera {
       return;
     }
     const v = VIEWS[this.view];
+    const [further, higher] = model.build.room;
+    const reach = v.back + further + this.reach;
     // The heading is followed with a lag; in a slide the camera leans towards where the car is going.
     const slide = Math.abs(car.speed) > 4 ? Math.atan2(car.side, Math.abs(car.speed)) : 0;
     this.swing = lerp(this.swing, THREE.MathUtils.clamp(slide * 0.5, -0.35, 0.35), ease(3, dt));
@@ -97,14 +99,14 @@ export class ChaseCamera {
     this.lift = lerp(this.lift, car.y, ease(8, dt));
     const yaw = this.yaw - this.swing + this.orbit.x;
     const tilt = this.orbit.y;
-    let back = (v.back + this.reach) * Math.cos(tilt);
+    let back = reach * Math.cos(tilt);
     // Never inside a building.
     for (let d = 1.5; d < back; d += 0.5)
       if (!free(car.x + Math.sin(yaw) * d, car.z + Math.cos(yaw) * d)) {
         back = Math.max(2.4, d - 0.6);
         break;
       }
-    const up = v.up + (v.back + this.reach) * Math.sin(tilt) - pace * 0.25;
+    const up = v.up + higher + reach * Math.sin(tilt) - pace * 0.25;
     c.position.set(car.x + Math.sin(yaw) * back + wob(1.1), Math.max(0.35, this.lift + up) + wob(1.7), car.z + Math.cos(yaw) * back + wob(1.3));
     const ahead = v.ahead * Math.cos(this.orbit.x) * Math.cos(tilt);
     c.lookAt(car.x - Math.sin(this.yaw) * ahead, this.lift + v.high, car.z - Math.cos(this.yaw) * ahead);

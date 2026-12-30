@@ -23,6 +23,13 @@ const CARS: { car: CarName; name: string; from: string; about: string; paints: P
     ],
   },
   {
+    car: 'protector',
+    name: 'PROTECTOR',
+    from: 'PV',
+    about: 'Con 9 posti, nessuno resta a casa!',
+    paints: [{ id: 'green', name: 'Verde inglese', color: '#1f4a3a', metal: 0.25, rough: 0.26 }],
+  },
+  {
     car: 'ufo',
     name: 'UFO',
     from: 'SPAZIO',

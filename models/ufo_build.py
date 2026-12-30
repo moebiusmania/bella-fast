@@ -3,209 +3,18 @@
     blender -b --factory-startup --python-exit-code 1 -P models/ufo_build.py      writes models/ufo.blend
     ... -- /tmp/ufo [front rear driver under inside]                                              and pictures of it
 
-Like the other car: nose along -X, up +Z, ground at z=0, metres, everything under one empty. Here shapes are written in the
-game's axes (x to the driver's left, y up, z ahead) and turned on the way into Blender. Materials carry the names that
-art/hero.py knows. Steering_Wheel and Driver_Head have their origin where they turn. Plates and number need art/build/glyphs.npz.
+The shapes and their axes are explained in shapes.py. Steering_Wheel and Driver_Head have their origin where they turn.
 """
 import math
 import sys
 from pathlib import Path
 
-import bmesh
-import bpy
 import numpy as np
-from mathutils import Matrix, Vector
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "art"))
-import mesh  # noqa: E402
-import signs  # noqa: E402
-from hero import LOOK  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from shapes import TAU, Shape, begin, curve, fillet, finish, letters, mesh, signs, stand  # noqa: E402
 
-TAU = 2 * math.pi
-turn = lambda p: (-p[2], -p[0], p[1])  # game to Blender
-
-for o in list(bpy.data.objects):
-    bpy.data.objects.remove(o)
-for m in list(bpy.data.materials):
-    bpy.data.materials.remove(m)
-car = bpy.data.collections.new("UFO")
-bpy.context.scene.collection.children.link(car)
-root = bpy.data.objects.new("UFO", None)
-root.empty_display_size = 0.4
-car.objects.link(root)
-
-
-def material(name):
-    if name in bpy.data.materials:
-        return bpy.data.materials[name]
-    color, rough, metal, kind = LOOK[name]
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-    c = [((v / 255 + 0.055) / 1.055) ** 2.4 if v > 10 else v / 255 / 12.92 for v in mesh.rgb(color)]
-    if kind == 1:  # the lacquer of the first paint on offer
-        c, metal, rough = [0.74, 0.78, 0.82], 0.85, 0.16
-        b.inputs["Coat Weight"].default_value = 1.0
-    b.inputs["Base Color"].default_value = (*c, 1)
-    b.inputs["Roughness"].default_value, b.inputs["Metallic"].default_value = rough, metal
-    if name == "Glass":
-        b.inputs["Transmission Weight"].default_value, b.inputs["IOR"].default_value = 1.0, 1.02
-    if kind in (2, 3, 5, 6):
-        b.inputs["Emission Color"].default_value = (*c, 1)
-        b.inputs["Emission Strength"].default_value = {2: 3.0, 3: 0.6, 5: 1.6, 6: 2.5}[kind]
-    return m
-
-
-class Shape:
-    """One object of the model, put together from pieces, each with its own material."""
-
-    def __init__(self, name, origin=(0, 0, 0)):
-        self.name, self.origin, self.bm, self.mats = name, Vector(turn(origin)), bmesh.new(), []
-
-    def add(self, verts, faces, mat, out=None):
-        """`out`: a point inside the piece, or a direction: its faces, as a whole, look away from the one or along the other.
-        "as is" keeps them; without it the piece is taken for a closed one."""
-        if mat not in self.mats:
-            self.mats.append(mat)
-        vs = [self.bm.verts.new(Vector(turn(v)) - self.origin) for v in verts]
-        made = []
-        for f in faces:
-            f = [vs[i] for i in f]
-            f = [v for i, v in enumerate(f) if (v.co - f[i - 1].co).length > 1e-7]
-            if len(f) > 2:
-                q = self.bm.faces.new(f)
-                q.material_index, q.smooth = self.mats.index(mat), True
-                made.append(q)
-        if out == "as is":
-            return self
-        if out is not None:
-            lean = 0.0
-            for q in made:
-                q.normal_update()
-                d = Vector(turn(out[1])) if out[0] == "along" else (q.calc_center_median() - (Vector(turn(out[1])) - self.origin)).normalized()
-                lean += q.normal.dot(d) * q.calc_area()
-            if lean < 0:
-                for q in made:
-                    q.normal_flip()
-        else:
-            # Welded first: loose corners would leave the sides unaware of each other.
-            bmesh.ops.remove_doubles(self.bm, verts=vs, dist=1e-6)
-            bmesh.ops.recalc_face_normals(self.bm, faces=[q for q in made if q.is_valid])
-        return self
-
-    def done(self):
-        bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=1e-6)
-        bmesh.ops.dissolve_degenerate(self.bm, edges=self.bm.edges, dist=1e-5)
-        me = bpy.data.meshes.new(self.name)
-        self.bm.to_mesh(me)
-        self.bm.free()
-        for m in self.mats:
-            me.materials.append(material(m))
-        me.set_sharp_from_angle(angle=math.radians(38))
-        ob = bpy.data.objects.new(self.name, me)
-        ob.location, ob.parent = self.origin, root
-        car.objects.link(ob)
-        return ob
-
-    # ------------------------------------------------------------ pieces
-
-    def grid(self, rows, mat, closed=True, frame=None, out=None):
-        """Rows of points; neighbours are joined. `frame` moves the points first."""
-        n, k = len(rows[0]), len(rows)
-        pts = [p if frame is None else frame(p) for r in rows for p in r]
-        span = n if closed else n - 1
-        return self.add(pts, [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(k - 1) for j in range(span)], mat, out)
-
-    def lathe(self, profile, mat, seg=64, frame=None, out=None):
-        """Turned about y. A profile that ends on the axis closes itself."""
-        a = np.arange(seg) * TAU / seg
-        return self.grid([[(r * math.sin(t), y, r * math.cos(t)) for t in a] for r, y in profile], mat, True, frame, out)
-
-    def ring(self, r, y, a, b, mat, seg=64, sides=12, frame=None):
-        """Fat hoop about y: its section is an ellipse of half sizes a (across) and b (up)."""
-        loop = [(r + a * math.cos(t), y + b * math.sin(t)) for t in np.linspace(0, TAU, sides + 1)]
-        return self.lathe(loop, mat, seg, frame)
-
-    def ball(self, at, r, mat, seg=16, rings=10, frame=None, bend=None):
-        r = (r,) * 3 if np.isscalar(r) else r
-        def place(p):
-            q = np.array(p) * r
-            q = bend(q, p) if bend else q
-            q = frame(q) if frame else q
-            return tuple(np.array(q) + at)
-        prof = [(math.cos(t), math.sin(t)) for t in np.linspace(-math.pi / 2, math.pi / 2, rings + 1)]
-        return self.lathe([(max(0.0, c) if abs(c) > 1e-9 else 0.0, s) for c, s in prof], mat, seg, place)
-
-    def tube(self, path, r, mat, sides=10, caps=True, flat=1.0):
-        """Round bar along a smooth path, `r` one radius or one for each point; ends are rounded."""
-        p = np.array(path, float)
-        r = np.full(len(p), r) if np.isscalar(r) else np.array(r, float)
-        t = np.gradient(p, axis=0)
-        t /= np.linalg.norm(t, axis=1, keepdims=True)
-        if caps:
-            k = np.array([1.0, 0.7, 0.0])
-            lift = np.array([0.0, 0.7, 1.0])
-            p = np.concatenate([[p[0] - t[0] * r[0] * lift[i] for i in (2, 1)], p, [p[-1] + t[-1] * r[-1] * lift[i] for i in (1, 2)]])
-            r = np.concatenate([[r[0] * k[2], r[0] * k[1]], r, [r[-1] * k[1], r[-1] * k[2]]])
-            t = np.concatenate([[t[0]] * 2, t, [t[-1]] * 2])
-        up = np.array([1.0, 0, 0]) if abs(t[len(t) // 2][0]) < 0.8 else np.array([0, 1.0, 0])
-        rows = []
-        for q, d, s in zip(p, t, r):
-            u = up - d * np.dot(up, d)
-            u /= np.linalg.norm(u)
-            v = np.cross(d, u)
-            rows.append([tuple(q + s * (u * math.cos(w) + v * math.sin(w) * flat)) for w in np.arange(sides) * TAU / sides])
-        return self.grid(rows, mat)
-
-    def box(self, size, mat, frame, r=0.02, steps=3):
-        """Rounded box about its middle."""
-        h = np.array(size) / 2
-        r = min(r, *h)
-        rows = []
-        for t in np.linspace(-math.pi / 2, math.pi / 2, 2 * steps + 2):
-            turns = [(q * math.pi / 2 + w, sx, sz) for q, (sx, sz) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))) for w in np.linspace(0, math.pi / 2, steps + 1)]
-            rows.append([(sx * (h[0] - r) + r * math.cos(t) * math.cos(w), math.copysign(h[1] - r, t) + r * math.sin(t), sz * (h[2] - r) + r * math.cos(t) * math.sin(w)) for w, sx, sz in turns])
-        n = len(rows[0])
-        faces = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(len(rows) - 1) for j in range(n)]
-        faces += [tuple(range(n)), tuple(range((len(rows) - 1) * n, len(rows) * n))]
-        return self.add([frame(p) for row in rows for p in row], faces, mat)
-
-
-def stand(at, yaw=0.0, pitch=0.0, roll=0.0):
-    """A frame: turned as three.js does ('YXZ'), then moved."""
-    m, at = mesh.turn(yaw, pitch, roll), np.array(at, float)
-    return lambda p: tuple(m @ np.array(p, float) + at)
-
-
-def fillet(points, radii, steps=5):
-    """A profile with its corners rounded."""
-    out = []
-    for i, (p, r) in enumerate(zip(points, radii)):
-        p = np.array(p, float)
-        if r == 0 or i in (0, len(points) - 1):
-            out.append(tuple(p))
-            continue
-        a, b = np.array(points[i - 1]) - p, np.array(points[i + 1]) - p
-        la, lb = np.linalg.norm(a), np.linalg.norm(b)
-        k = min(r, la * 0.49, lb * 0.49)
-        s, e = p + a / la * k, p + b / lb * k
-        out += [tuple(s * (1 - t) ** 2 + p * 2 * t * (1 - t) + e * t * t) for t in np.linspace(0, 1, steps + 1)]
-    return out
-
-
-def curve(points, n):
-    """A smooth path through some points (Catmull-Rom)."""
-    p = np.array(points, float)
-    p = np.concatenate([[2 * p[0] - p[1]], p, [2 * p[-1] - p[-2]]])
-    out = []
-    for u in np.linspace(0, len(p) - 3, n):
-        i = min(int(u), len(p) - 4)
-        t = u - i
-        a, b, c, d = p[i:i + 4]
-        out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
-    return np.array(out)
-
+begin("UFO", [0.74, 0.78, 0.82], 0.85, 0.16)
 
 # ---------------------------------------------------------------- the disc: two fat lenses, a chrome hoop between them
 
@@ -309,10 +118,7 @@ for name, yaw in (("Front_Plate", 0.0), ("Rear_Plate", math.pi)):
     s = Shape(name)
     s.box((0.50, 0.145, 0.03), "Bumper", lambda p: f((p[0], p[1], p[2] - 0.012)), 0.014)
     s.box((0.47, 0.118, 0.02), "Plate", f, 0.008)
-    k = mesh.Kit()
-    signs.letters(k, "SPAZIO", 0, 0, 0.0101, 0.41, 0.078, "#26262c", font=3, depth=0.004)
-    p, n, _, _, _, _, t = k.arrays()
-    s.add([f(q) for q in p], t.tolist(), "Black", "as is")
+    letters(s, "SPAZIO", 0.41, 0.078, f, 0.0101)
     s.done()
 
 # ---------------------------------------------------------------- dome
@@ -428,61 +234,5 @@ s = Shape("Column")
 s.tube([f((0, y, 0)) for y in (-0.03, -0.12, -0.2)], 0.018, "Plastic_Dark", 12)
 s.done()
 
-# ---------------------------------------------------------------- numbers, file, picture
-
-tris = {o.name: sum(len(p.vertices) - 2 for p in o.data.polygons) for o in car.objects if o.type == "MESH"}
-co = np.concatenate([np.array([o.matrix_world @ v.co for v in o.data.vertices]) + np.array(o.location) for o in car.objects if o.type == "MESH"])
-print("CAR ufo", sum(tris.values()), "triangles", co.min(0).round(3), co.max(0).round(3))
-print("CAR", tris)
-
-world = bpy.data.worlds.new("Studio")
-world.use_nodes = True
-next(n for n in world.node_tree.nodes if n.type == "BACKGROUND").inputs[0].default_value = (0.62, 0.60, 0.72, 1)
-sc = bpy.context.scene
-sc.world = world
-stage = bpy.data.collections.new("Studio")
-sc.collection.children.link(stage)
-floor = bpy.data.meshes.new("Floor")
-floor.from_pydata([(-30, -30, 0), (30, -30, 0), (30, 30, 0), (-30, 30, 0)], [], [(0, 1, 2, 3)])
-m = bpy.data.materials.new("Floor")
-m.use_nodes = True
-next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.55, 0.52, 0.62, 1)
-floor.materials.append(m)
-stage.objects.link(bpy.data.objects.new("Floor", floor))
-sun = bpy.data.lights.new("Sun", "SUN")
-sun.energy, sun.angle, sun.color = 2.6, 0.25, (1.0, 0.93, 0.84)
-o = bpy.data.objects.new("Sun", sun)
-o.rotation_euler = (0.75, 0.25, -0.9)
-stage.objects.link(o)
-cam = bpy.data.cameras.new("Camera")
-cam.lens = 50
-eye = bpy.data.objects.new("Camera", cam)
-stage.objects.link(eye)
-sc.camera = eye
-
-
-def aim(at, to, lens=50):
-    eye.location, cam.lens = turn(at), lens
-    eye.rotation_euler = (Vector(turn(to)) - eye.location).to_track_quat("-Z", "Y").to_euler()
-
-
-aim((3.0, 1.9, 5.2), (0, 0.82, 0))
-sc.render.engine = "CYCLES"
-sc.cycles.samples, sc.cycles.use_denoising = 64, True
-sc.view_settings.view_transform = "Khronos PBR Neutral"
-sc.render.resolution_x, sc.render.resolution_y = 1100, 760
-bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / "models/ufo.blend"), compress=True)
-if "--" in sys.argv:
-    import light
-
-    light.gpu()
-    sc.cycles.samples, sc.render.resolution_x, sc.render.resolution_y = 20, 900, 620
-    out, *names = sys.argv[sys.argv.index("--") + 1:]
-    views = dict(front=((3.0, 1.9, 5.2), (0, 0.82, 0), 50), rear=((-2.6, 2.4, -5.4), (0, 0.8, 0), 50), driver=((0.7, 1.55, 1.75), (0, 1.2, 0), 50), under=((1.9, 0.25, 4.6), (0, 0.6, 0), 45), inside=((0, 1.27, -0.08), (0, 1.17, 1), 20))
-    for name in names or views:
-        for o in ("Driver_Head", "Glass_Dome"):
-            bpy.data.objects[o].hide_render = name == "inside"
-        cam.clip_start = 0.03
-        aim(*views[name])
-        sc.render.filepath = f"{out}_{name}.png"
-        bpy.ops.render.render(write_still=True)
+finish(dict(front=((3.0, 1.9, 5.2), (0, 0.82, 0), 50), rear=((-2.6, 2.4, -5.4), (0, 0.8, 0), 50), driver=((0.7, 1.55, 1.75), (0, 1.2, 0), 50),
+            under=((1.9, 0.25, 4.6), (0, 0.6, 0), 45), inside=((0, 1.27, -0.08), (0, 1.17, 1), 20)), hide=("Driver_Head", "Glass_Dome"))

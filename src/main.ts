@@ -14,7 +14,7 @@ import { Session } from './game/session';
 import { Tilt } from './game/tilt';
 import { plan, type Mode } from './maps/zona';
 import * as app from './pwa/app';
-import { CarModel, lamps, type CarName } from './render/carmodel';
+import { CarModel, lamps, type CarName, carNames } from './render/carmodel';
 import { Garage } from './render/garage';
 import { moodFromUrl, type MoodName } from './render/moods';
 import { Pace } from './render/pace';
@@ -27,7 +27,7 @@ import { ease, headingAlong } from './sim/geom';
 import { clock, Hud } from './ui/hud';
 import { Menu, type Action } from './ui/menu';
 
-// ?quality=low|high  ?light=day|morning|afternoon|night|fog  ?mode=track  ?car=ufo  ?fps
+// ?quality=low|high  ?light=day|morning|afternoon|night|fog  ?mode=track  ?car=protector|ufo  ?fps
 // To look into something: ?pose=x,z,heading skips the menus and puts the car there; ?eye=x,y,z,tx,ty,tz holds the camera.
 const q = new URLSearchParams(location.search);
 const numbers = (name: string) => q.get(name)?.split(',').map(Number);
@@ -45,7 +45,7 @@ let ready = false;
 const tilt = new Tilt();
 const input = new Input(handheld ? 'touch' : 'keyboard', tilt);
 const hud = new Hud();
-const menu = new Menu({ car: q.get('car') === 'ufo' ? 'ufo' : 'hobby', mode: q.get('mode') === 'track' ? 'track' : 'open', light: moodFromUrl(q) ?? 'day' }, act);
+const menu = new Menu({ car: carNames.find((n) => n === q.get('car')) ?? 'hobby', mode: q.get('mode') === 'track' ? 'track' : 'open', light: moodFromUrl(q) ?? 'day' }, act);
 menu.muted(Sound.muted);
 menu.tilting(tilt.on);
 menu.tiltable(tilt.there);
@@ -79,7 +79,7 @@ await world.setMood(menu.light);
 menu.progress(0.93);
 const garage = await Garage.load(renderer, world.sky.environment!, `${import.meta.env.BASE_URL}zona/garage.bin`);
 world.shine(); // loading the garage lit it
-const cars: Record<CarName, CarModel> = { hobby: new CarModel('hobby', world.models, depthMaterial()), ufo: new CarModel('ufo', world.models, depthMaterial()) };
+const cars = Object.fromEntries(carNames.map((n) => [n, new CarModel(n, world.models, depthMaterial())])) as Record<CarName, CarModel>;
 let model = cars[menu.car];
 let rig = new Rig(model);
 const fx = new Effects(world, model);
@@ -252,7 +252,7 @@ function press(p: Press) {
       chase.next();
       post.cut();
     } else if (p === 'recenter') chase.recenter();
-    else if (p === 'horn') sound?.horn(model.build.wheels);
+    else if (p === 'horn') sound?.horn(model.build.voice);
     else if (p === 'reset') rescue();
     else if (p === 'pause' && !busy) menu.show('pause');
     return;
@@ -387,11 +387,11 @@ function showRoad(s: typeof menu.screen, dt: number) {
     }
     if (!film) {
       const folding = car.shifting;
-      if (folding && !wasFolding) sound?.fold(model.build.wheels);
+      if (folding && !wasFolding) sound?.fold(model.build.voice);
       wasFolding = folding;
       if (car.boosting) input.rumble(0.15, 0.45, 60);
       else if (car.skid > 0.5) input.rumble(0, car.skid * 0.3, 60);
-      sound?.update({ speed: car.speed, throttle: c.throttle, skid: car.wheelsOver ? 0 : car.skid, boosting: car.boosting, paved: car.paved, over: car.wheelsOver, inside: chase.inside, wheels: model.build.wheels }, dt);
+      sound?.update({ speed: car.speed, throttle: c.throttle, skid: car.wheelsOver ? 0 : car.skid, boosting: car.boosting, paved: car.paved, over: car.wheelsOver, inside: chase.inside, voice: model.build.voice }, dt);
     }
     rig.update(car, dt);
   }

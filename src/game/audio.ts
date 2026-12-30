@@ -1,8 +1,14 @@
+import type { Voice } from '../render/carmodel';
 import { clamp } from '../sim/geom';
 
 /** All sound is made here, note by note: nothing is sampled. To be made once the player has touched something. */
 const GEARS = [14, 24, 34, 44, 62]; // m/s at which each gear runs out
 const SOFT = 0.05;
+/** Engines: how high they turn, how bright they sound, how loud they breathe, how hard they knock; and the horn that goes with them. */
+const ENGINES = {
+  twin: { pitch: 1, bright: 1, breath: 1, knock: 0, horn: [415, 523], honk: [[0, 0.11], [0.17, 0.3]] },
+  diesel: { pitch: 0.66, bright: 0.72, breath: 1.5, knock: 0.16, horn: [233, 294], honk: [[0, 0.2], [0.27, 0.5]] },
+};
 
 export interface Heard {
   speed: number;
@@ -12,7 +18,7 @@ export interface Heard {
   paved: boolean;
   over: number; // 0..1 hovering
   inside: boolean;
-  wheels: boolean; // or a saucer
+  voice: Voice;
 }
 
 export class Sound {
@@ -21,7 +27,7 @@ export class Sound {
   private out: DynamicsCompressorNode;
   private master: GainNode;
   private world: GainNode; // everything that falls silent with the game
-  private engine: { oscs: [OscillatorNode, number][]; filter: BiquadFilterNode; gain: GainNode; growl: GainNode };
+  private engine: { oscs: [OscillatorNode, number][]; filter: BiquadFilterNode; gain: GainNode; growl: GainNode; knock: GainNode };
   private loops: Record<'screech' | 'wind' | 'gravel' | 'nitro' | 'spray' | 'hum', { gain: GainNode; filter: BiquadFilterNode }>;
   private voice: { tones: [OscillatorNode, number][]; waver: OscillatorNode; depth: GainNode; gain: GainNode };
   private air: GainNode;
@@ -78,7 +84,10 @@ export class Sound {
     throat.frequency.value = 420;
     throat.Q.value = 0.8;
     growl.connect(throat).connect(this.world);
-    this.engine = { oscs, filter, gain, growl };
+    const knock = ctx.createGain(); // a diesel's rattle: its breath comes in blows, one for each turn
+    knock.gain.value = 0;
+    oscs[0][0].connect(knock).connect(growl.gain);
+    this.engine = { oscs, filter, gain, growl, knock };
 
     // The saucer: pure tones that waver together, as in the films.
     const voice = ctx.createGain();
@@ -167,21 +176,24 @@ export class Sound {
     const low = this.gear ? GEARS[this.gear - 1] * 0.55 : 0;
     const revs = clamp((v - low) / (GEARS[this.gear] - low), 0, 1.15);
     const load = this.lift > 0 ? 0 : h.throttle;
-    const hz = 26 + revs * 92 + load * 5 + (h.boosting ? 16 : 0) + h.over * 20 + Math.sin(now * 31) * 0.5;
+    const wheels = h.voice !== 'saucer';
+    const { pitch, bright, breath, knock } = ENGINES[h.voice === 'diesel' ? 'diesel' : 'twin'];
+    const hz = (26 + revs * 92 + load * 5 + (h.boosting ? 16 : 0) + h.over * 20 + Math.sin(now * 31) * 0.5) * pitch;
     for (const [o, ratio] of this.engine.oscs) set(o.frequency, hz * ratio, 0.035);
-    set(this.engine.filter.frequency, (h.inside ? 260 : 380) + revs * 900 + load * 1300);
-    set(this.engine.gain.gain, h.wheels ? 0.1 + load * 0.11 + revs * 0.05 : 0);
-    set(this.engine.growl.gain, h.wheels ? load * (0.08 + revs * 0.12) : 0);
+    set(this.engine.filter.frequency, ((h.inside ? 260 : 380) + revs * 900 + load * 1300) * bright);
+    set(this.engine.gain.gain, wheels ? 0.1 + load * 0.11 + revs * 0.05 : 0);
+    set(this.engine.growl.gain, wheels ? load * (0.08 + revs * 0.12) * breath : 0);
+    set(this.engine.knock.gain, wheels ? knock * (0.6 + load * 0.4) * (h.inside ? 0.6 : 1) : 0);
     // The saucer glides up with its speed instead of changing gear, and wails when it slides.
     const { tones, waver, depth, gain } = this.voice;
     const fast = Math.min(1.5, v / 52);
     for (const [o, ratio] of tones) set(o.frequency, (135 + fast * 300 + h.throttle * 22 + h.over * 40 + (h.boosting ? 90 : 0)) * ratio, 0.09);
     set(waver.frequency, 4.6 + fast * 2.4 + h.skid * 2);
     set(depth.gain, 16 + h.skid * 75, 0.08);
-    set(gain.gain, h.wheels ? 0 : 0.055 + h.throttle * 0.05 + fast * 0.03);
+    set(gain.gain, wheels ? 0 : 0.055 + h.throttle * 0.05 + fast * 0.03);
 
     const { screech, wind, gravel, nitro, spray, hum } = this.loops;
-    set(screech.gain.gain, h.wheels ? h.skid * 0.55 * Math.min(1, v / 9) : 0);
+    set(screech.gain.gain, wheels ? h.skid * 0.55 * Math.min(1, v / 9) : 0);
     set(screech.filter.frequency, 1050 + v * 9 + Math.sin(now * 23) * 60);
     set(wind.gain.gain, (v / 52) ** 2 * (h.inside ? 0.07 : 0.13));
     set(wind.filter.frequency, 380 + v * 13);
@@ -191,7 +203,7 @@ export class Sound {
     if (h.boosting && !this.boosted) this.burst(0.5, 260, 1900, 0.35);
     this.boosted = h.boosting;
     set(spray.gain.gain, h.over * (0.04 + Math.min(1, v / 20) * 0.11));
-    set(hum.gain.gain, h.wheels ? h.over * 0.7 : 0.2 + h.over * 0.5);
+    set(hum.gain.gain, wheels ? h.over * 0.7 : 0.2 + h.over * 0.5);
     set(hum.filter.frequency, 150 + v * 5);
   }
 
@@ -255,9 +267,9 @@ export class Sound {
   }
 
   /** The wheels fold flat, or drop back; the saucer gathers itself. */
-  fold(wheels: boolean) {
+  fold(voice: Voice) {
     const t = this.ctx.currentTime;
-    if (!wheels) {
+    if (voice === 'saucer') {
       for (const f of [170, 255, 340]) this.note(f, f * 2.4, t, 1, 0.09, 'sine');
       return;
     }
@@ -265,13 +277,14 @@ export class Sound {
     this.burst(0.35, 400, 1500, 0.9);
   }
 
-  horn(wheels: boolean) {
+  horn(voice: Voice) {
     const t = this.ctx.currentTime;
-    if (!wheels) {
+    if (voice === 'saucer') {
       for (const [a, from, to] of [[0, 520, 1250], [0.17, 1250, 620], [0.34, 620, 1500]]) this.note(from, to, t + a, 0.2, 0.3, 'triangle');
       return;
     }
-    for (const [a, l] of [[0, 0.11], [0.17, 0.3]]) for (const f of [415, 523]) this.note(f, f, t + a, l, 0.42, 'sawtooth');
+    const { horn, honk } = ENGINES[voice];
+    for (const [a, l] of honk) for (const f of horn) this.note(f, f, t + a, l, 0.42, 'sawtooth');
   }
 
   move() {

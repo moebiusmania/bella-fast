@@ -108,7 +108,7 @@ def models():
     k = Pack()
     k.head["models"] = {}
     shade = np.load(B / "light_props.npz")
-    for f in ("props", "trees", "car", "ufo", "clouds"):
+    for f in ("props", "trees", "car", "protector", "ufo", "clouds"):
         a = np.load(B / f"{f}.npz")
         for name in dict.fromkeys(x.split("/")[0] for x in a.files):
             label = {"low": "car"}.get(name, name) if f == "car" else name
@@ -122,8 +122,8 @@ def models():
             at, scale, p, n, c, u = squeeze(g("pos")[old], g("nor")[old], g("col")[old], g("layer")[old], uv[old])
             if f == "car" and name != "low":
                 label = "hero_" + name
-            elif f == "ufo":
-                label = "ufo_" + name
+            elif f in ("protector", "ufo"):
+                label = f"{f}_{name}"
             k.head["models"][label] = dict(at=np.round(at, 5).tolist(), scale=scale, big=int((~sm).sum()) * 3)
             for key, v in zip("pncu", (p, n, c, u)):
                 k.add(f"{label}/{key}", v, v.shape[1])

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CarModel } from '../render/carmodel';
+import type { CarModel, Wheels } from '../render/carmodel';
 import type { World } from '../render/world';
 import type { Car } from '../sim/car';
 import { WATER_Y } from '../sim/water';
@@ -28,7 +28,7 @@ export class Effects {
   private flames = new Flames();
   private glow = new Glow();
   private owed = { smoke: 0, dust: 0, spray: 0, air: 0, wake: 0, motes: 0 };
-  private wheels = true;
+  private wheels: Wheels | null = null;
 
   constructor(
     private world: World,
@@ -82,18 +82,20 @@ export class Effects {
     const fx = -Math.sin(car.heading);
     const fz = -Math.cos(car.heading);
     const v = Math.abs(car.speed);
-    const rear = [-0.655, 0.655].map((s) => ({ x: car.x - fx * 1.18 + -fz * s, z: car.z - fz * 1.18 + fx * s }));
-    const front = [-0.655, 0.655].map((s) => ({ x: car.x + fx * 1.09 + -fz * s, z: car.z + fz * 1.09 + fx * s }));
+    const { wheels } = this;
+    const rear = wheels ? [wheels.at.rl, wheels.at.rr] : [];
+    const front = wheels ? [wheels.at.fl, wheels.at.fr] : [];
+    const touching = [...rear, ...front].map(([left, , ahead]) => ({ x: car.x + fx * ahead + fz * left, z: car.z + fz * ahead - fx * left })); // the ground
     const moving = !car.shifting;
     const dry = car.wheelsOver === 0;
 
     const rubbing = moving && dry ? car.skid * (car.braking && car.drift < 0.3 ? 0.7 : 1) : 0;
     const digging = moving && dry && !car.paved && v > 5 ? Math.min(1, 0.25 + Math.abs(car.side) * 0.12 + (car.braking ? 0.4 : 0)) : 0;
-    [...rear, ...front].forEach((w, i) => {
+    touching.forEach((w, i) => {
       const y = car.y;
-      if (!this.wheels) return;
-      if (car.paved) this.skids.press(i, w.x, w.z, y, 0.085, i < 2 || car.braking ? rubbing * 0.72 : rubbing * 0.35, RUBBER);
-      else this.skids.press(i, w.x, w.z, y, 0.09, i < 2 ? digging * 0.6 : 0, FURROW);
+      const { tread } = wheels!;
+      if (car.paved) this.skids.press(i, w.x, w.z, y, tread, i < 2 || car.braking ? rubbing * 0.72 : rubbing * 0.35, RUBBER);
+      else this.skids.press(i, w.x, w.z, y, tread + 0.005, i < 2 ? digging * 0.6 : 0, FURROW);
     });
 
     const emit = (key: keyof typeof this.owed, rate: number, make: () => void) => {
@@ -106,17 +108,17 @@ export class Effects {
     const r = () => Math.random() - 0.5;
     // Thrown up by a rear wheel, or blown out from under the saucer all round.
     const pick = () => {
-      if (this.wheels) return { ...rear[Math.random() < 0.5 ? 0 : 1], out: [0, 0] };
+      if (wheels) return { ...touching[Math.random() < 0.5 ? 0 : 1], out: [0, 0] };
       const a = Math.random() * Math.PI * 2;
       const [x, z] = [Math.cos(a), Math.sin(a)];
       return { x: car.x + x * 1.1, z: car.z + z * 1.1, out: [x * 2.6, z * 2.6] };
     };
     // The saucer has no tyres to burn: sliding, it sheds sparks of light from its rim.
-    emit('motes', !this.wheels && rubbing > 0.25 ? 80 * rubbing * Math.min(1, v / 14) : 0, () => {
+    emit('motes', !wheels && rubbing > 0.25 ? 80 * rubbing * Math.min(1, v / 14) : 0, () => {
       const { x, z, out } = pick();
       this.sparks.add({ x: x + out[0] * 0.12, y: car.y + 0.45 + r() * 0.3, z: z + out[1] * 0.12, vx: car.vx * 0.3 + out[0] * 0.6 + r(), vy: 0.6 + Math.random() * 1.4, vz: car.vz * 0.3 + out[1] * 0.6 + r(), life: 0.45 + Math.random() * 0.5, width: 0.01, trail: 0.028, color: MOTE, gravity: -0.8, bounce: 0 });
     });
-    emit('smoke', this.wheels && rubbing > 0.25 ? 70 * rubbing * Math.min(1, v / 14) : 0, () => {
+    emit('smoke', wheels && rubbing > 0.25 ? 70 * rubbing * Math.min(1, v / 14) : 0, () => {
       const w = pick();
       this.puffs.add({ x: w.x + r() * 0.3, y: 0.16, z: w.z + r() * 0.3, vx: car.vx * 0.22 + r() * 1.4, vy: 0.5 + Math.random() * 0.9, vz: car.vz * 0.22 + r() * 1.4, size: 0.35 + Math.random() * 0.25, grow: 1.7 + Math.random(), life: 0.9 + Math.random() * 0.8, color: SMOKE, alpha: 0.34 * rubbing, weight: -0.25 });
     });

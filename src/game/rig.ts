@@ -1,5 +1,5 @@
 import { MathUtils } from 'three';
-import { WHEEL_RADIUS, lamps, type CarModel } from '../render/carmodel';
+import { lamps, type CarModel, type Wheels } from '../render/carmodel';
 import { ease } from '../sim/geom';
 import type { Car } from '../sim/car';
 
@@ -42,11 +42,12 @@ export class Rig {
   private time = 0;
 
   constructor(private model: CarModel) {
-    // Tyres are stiff, air is not.
-    const wheels = model.build.wheels;
-    this.roll = wheels ? new Spring(120, 8) : new Spring(44, 7.5);
-    this.pitch = wheels ? new Spring(130, 8.5) : new Spring(44, 7.5);
-    this.bounce = wheels ? new Spring(210, 11) : new Spring(40, 8);
+    // Tyres are stiff, air is not. A heavy body goes through the same motions, only slower.
+    const { wheels } = model.build;
+    const on = (stiffness: number, damping: number, k = wheels!.spring) => new Spring(stiffness * k * k, damping * k);
+    this.roll = wheels ? on(120, 8) : new Spring(44, 7.5);
+    this.pitch = wheels ? on(130, 8.5) : new Spring(44, 7.5);
+    this.bounce = wheels ? on(210, 11) : new Spring(40, 8);
   }
 
   still() {
@@ -62,7 +63,8 @@ export class Rig {
 
   update(car: Car, dt: number) {
     const over = MathUtils.smoothstep(car.wheelsOver, 0, 1);
-    if (this.model.build.wheels) this.drive(car, over, dt);
+    const { wheels } = this.model.build;
+    if (wheels) this.drive(car, wheels, over, dt);
     else this.float(car, over, dt);
     this.model.shade.material.uniforms.depth.value = 1 - over;
     lamps.brake.value += ((car.braking ? 1 : 0) - lamps.brake.value) * ease(22, dt);
@@ -97,7 +99,7 @@ export class Rig {
     lamps.under.value += (1 + over * 0.8 + (car.boosting ? 0.7 : 0) - lamps.under.value) * ease(4, dt);
   }
 
-  private drive(car: Car, over: number, dt: number) {
+  private drive(car: Car, { radius }: Wheels, over: number, dt: number) {
     const { object, body, wheels } = this.model;
     this.way += car.speed * dt;
     const v = Math.abs(car.speed);
@@ -115,7 +117,7 @@ export class Rig {
     body.rotation.set(this.pitch.x, 0, this.roll.x);
     body.position.y = this.bounce.x - Math.abs(this.roll.x) * 0.12;
 
-    this.spin = (this.spin + (car.speed * dt) / WHEEL_RADIUS + over * dt * 14) % (Math.PI * 2);
+    this.spin = (this.spin + (car.speed * dt) / radius + over * dt * 14) % (Math.PI * 2);
     for (const [k, w] of Object.entries(wheels)) {
       const left = k[1] === 'l' ? 1 : -1;
       const front = k[0] === 'f';
