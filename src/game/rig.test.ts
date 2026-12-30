@@ -83,3 +83,8 @@ test('the PROTECTOR is the largest, by a little', () => {
     expect(ratio).toBeLessThan(1.3);
   }
 });
+
+test('steering right turns the wheel clockwise, as the driver sees it', () => {
+  // The driver looks along +z: clockwise is a positive angle about an axis that points away from them.
+  for (const name of carNames) expect([name, BUILDS[name].steering.axis[2] > 0]).toEqual([name, true]);
+});

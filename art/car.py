@@ -25,7 +25,7 @@ decimate(obs["Glass_windshield"], 0.35)
 p = group([obs["Steering_Wheel"]])[0]
 pivot["Steering_Wheel"] = ((p.min(0) + p.max(0)) / 2).round(4).tolist()
 axis = np.linalg.eigh(np.cov(p.T))[1][:, 0]
-axis = (axis * -np.sign(axis[2])).round(4).tolist()
+axis = (axis * np.sign(axis[2])).round(4).tolist()  # away from the driver: right is clockwise
 wheels = [n for n in obs if n.startswith("Wheel")]
 glass = [n for n in obs if n.startswith("Glass")]
 rest = [n for n in obs if n not in wheels + glass + ["Steering_Wheel"]]
