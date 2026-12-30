@@ -104,11 +104,11 @@ nav { position: absolute; right: calc(6 * var(--u)); bottom: calc(6 * var(--u));
 .plate { padding: calc(0.7 * var(--u)) calc(2.2 * var(--u)) calc(0.8 * var(--u)); background: #17181d; border: calc(0.3 * var(--u)) solid #e9e6dc; border-radius: calc(0.8 * var(--u)); box-shadow: 0 calc(0.8 * var(--u)) calc(1.6 * var(--u)) rgb(20 26 60 / 0.4); font: 700 calc(7 * var(--u)) / 1 var(--sign); }
 .plate b { color: #ff9a2e; margin-right: 0.12em; }
 .about { max-width: calc(48 * var(--u)); padding: calc(1.1 * var(--u)) calc(1.7 * var(--u)); background: rgb(251 250 244 / 0.94); color: var(--ink); border-radius: calc(0.8 * var(--u)); font-size: calc(2.5 * var(--u)); }
-#paints { position: absolute; right: calc(6 * var(--u)); top: calc(5 * var(--u)); justify-items: stretch; }
-#paints legend { float: left; justify-self: end; }
-#paints .option { grid-auto-flow: column; justify-content: start; align-items: center; gap: calc(1 * var(--u)); font-size: calc(2.6 * var(--u)); }
+.offers { position: absolute; right: calc(6 * var(--u)); top: calc(5 * var(--u)); display: grid; gap: calc(3 * var(--u)); }
+.offers legend { float: left; justify-self: end; }
+.offers .option { grid-auto-flow: column; justify-content: start; align-items: center; gap: calc(1 * var(--u)); font-size: calc(2.6 * var(--u)); }
 #paints i { width: calc(3.4 * var(--u)); aspect-ratio: 1; border-radius: 50%; border: calc(0.25 * var(--u)) solid var(--ink); box-shadow: inset 0 calc(0.9 * var(--u)) calc(0.6 * var(--u)) rgb(255 255 255 / 0.55), inset 0 calc(-0.9 * var(--u)) calc(0.9 * var(--u)) rgb(0 0 0 / 0.3); }
-#paints .option:is(:hover, :focus-visible) { transform: translateX(calc(-0.6 * var(--u))); }
+.offers .option:is(:hover, :focus-visible) { transform: translateX(calc(-0.6 * var(--u))); }
 
 /* ------------------------------------------------ track */
 .desk { position: absolute; inset: calc(16 * var(--u)) calc(6 * var(--u)) calc(17 * var(--u)); display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(calc(38 * var(--u)), 1fr); gap: calc(5 * var(--u)); align-items: center; }
@@ -189,6 +189,10 @@ kbd { display: inline-block; min-width: 1.6em; margin-left: 0.18em; padding: 0.0
 #ui:is([data-screen='loading'], [data-screen='drive']) .hints { display: none; }
 
 /* Upright phones and narrow windows. */
+/* A phone on its side: no room for both lists above the buttons. */
+@media (max-height: 520px) and (min-aspect-ratio: 1/1) {
+  .offers { grid-auto-flow: column; align-items: start; }
+}
 @media (max-aspect-ratio: 1/1) {
   :root { --u: clamp(5px, 1.25vw, 14px); }
   .desk { grid-template-columns: 1fr; inset: calc(15 * var(--u)) calc(5 * var(--u)) calc(16 * var(--u)); align-content: center; gap: calc(3 * var(--u)); }

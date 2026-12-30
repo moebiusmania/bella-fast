@@ -2,11 +2,9 @@
 
     blender -b --factory-startup -P art/car.py [-- preview.png]      writes art/build/car.npz and src/render/car.json
 """
-import json
 import sys
 from pathlib import Path
 
-import bmesh
 import bpy
 import numpy as np
 
@@ -15,86 +13,7 @@ sys.path.insert(0, str(HERE))
 import light  # noqa: E402
 import mesh  # noqa: E402
 import signs  # noqa: E402
-
-# colour (as painted, sRGB), roughness, metal, what it is: 1 lacquer, 2 headlamp, 3 tail lamp, 4 indicator
-LOOK = {
-    "Paint": ("#ece7dc", 0.34, 0.0, 1), "Chrome": ("#eceef0", 0.1, 1.0, 0), "Mirror": ("#f2f4f6", 0.04, 1.0, 0), "Hubcap": ("#e4e6e6", 0.24, 0.3, 0),
-    "Lamp": ("#fff3d2", 0.08, 0.0, 2), "TailLight": ("#e02a18", 0.12, 0.0, 3), "Indicator": ("#ff8a24", 0.14, 0.0, 4), "Reflector": ("#d8281c", 0.15, 0.0, 0),
-    "Tire": ("#33333a", 0.86, 0.0, 0), "Rubber": ("#2b2b31", 0.8, 0.0, 0), "Black": ("#26262c", 0.8, 0.0, 0), "Bumper": ("#3a3b43", 0.62, 0.0, 0),
-    "Plastic_Dark": ("#4a4a52", 0.48, 0.0, 0), "Plastic_Grey": ("#9a968f", 0.5, 0.0, 0), "Grille": ("#c9c6c0", 0.36, 0.2, 0), "Dash": ("#54525a", 0.6, 0.0, 0),
-    "Gauge": ("#202126", 0.25, 0.0, 0), "Carpet": ("#5d5650", 0.95, 0.0, 0), "Headliner": ("#d9d3ca", 0.85, 0.0, 0), "Trim": ("#c9bfb2", 0.7, 0.0, 0),
-    "Seat_Tan": ("#cf8a5c", 0.75, 0.0, 0), "Seat_Dark": ("#7a5038", 0.75, 0.0, 0), "Plate": ("#f4f1e6", 0.45, 0.0, 0), "Glass": ("#e2f0f2", 0.02, 0.0, 0),
-}
-NAMES = list(LOOK)
-game = lambda p: np.stack([-p[..., 1], p[..., 2], -p[..., 0]], -1)  # nose from -x to +z, up from z to y
-
-
-def corners(ob, angle=38.0):
-    """Vertices split wherever the surface has an edge."""
-    me = ob.data
-    if not me.has_custom_normals:
-        me.set_sharp_from_angle(angle=np.radians(angle))
-        me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
-    me.calc_loop_triangles()
-    v = np.empty(len(me.vertices) * 3, np.float32)
-    me.vertices.foreach_get("co", v)
-    n = np.empty(len(me.loops) * 3, np.float32)
-    me.corner_normals.foreach_get("vector", n)
-    t = np.empty(len(me.loop_triangles) * 3, np.int32)
-    me.loop_triangles.foreach_get("loops", t)
-    vi = np.empty(len(me.loops), np.int32)
-    me.loops.foreach_get("vertex_index", vi)
-    mi = np.empty(len(me.loop_triangles), np.int32)
-    me.loop_triangles.foreach_get("material_index", mi)
-    m = np.array([NAMES.index(s.material.name) for s in ob.material_slots])[mi]
-    w = np.array(ob.matrix_world)
-    p = v.reshape(-1, 3) @ w[:3, :3].T + w[:3, 3]
-    q = n.reshape(-1, 3) @ np.linalg.inv(w[:3, :3])
-    q /= np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-9)
-    # Corner by corner. A few faces of the skin are inside out (the game draws fronts only, they would be holes), and slivers
-    # leave some normals averaged across an edge: no corner leans further from its face than an edge allows.
-    c = vi[t].reshape(-1, 3)
-    f = np.cross(p[c[:, 1]] - p[c[:, 0]], p[c[:, 2]] - p[c[:, 0]])
-    f /= np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-12)
-    q = q[t].reshape(-1, 3, 3)
-    wrong = (f * q.sum(1)).sum(1) < 0
-    c[wrong], q[wrong], f[wrong] = c[wrong][:, ::-1], q[wrong][:, ::-1], -f[wrong]
-    astray = ((q * f[:, None]).sum(2) < np.cos(np.radians(angle + 4))) & (np.abs(f).sum(1) > 0)[:, None]
-    q[astray] = np.repeat(f[:, None], 3, 1)[astray]
-    if wrong.any() or astray.any():
-        print("CAR mended", ob.name, wrong.sum(), "faces", astray.sum(), "corners")
-    c, q = c.ravel(), q.reshape(-1, 3)
-    lm = np.repeat(m, 3)
-    key = np.c_[c, np.round(q * 40).astype(int), lm]
-    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    return game(p[c[first]]), game(q[first]), lm[first], inv.reshape(-1, 3)
-
-
-def group(obs):
-    pos, nor, mat, tri, base = [], [], [], [], 0
-    for o in obs:
-        p, n, m, t = corners(o)
-        pos.append(p), nor.append(n), mat.append(m), tri.append(t + base)
-        base += len(p)
-    return [np.concatenate(a) for a in (pos, nor, mat, tri)]
-
-
-def decimate(ob, ratio):
-    """Fewer triangles. A GLB holds a vertex once per normal: weld first, or the pieces drift apart and tear."""
-    m = bmesh.new()
-    m.from_mesh(ob.data)
-    bmesh.ops.remove_doubles(m, verts=m.verts, dist=1e-5)
-    for f in m.faces:
-        f.smooth = True
-    m.to_mesh(ob.data)
-    m.free()
-    ob.modifiers.new("d", "DECIMATE").ratio = ratio
-    ob.data.set_sharp_from_angle(angle=np.radians(38))
-    n = ob.modifiers.new("n", "WEIGHTED_NORMAL")  # large panels stay flat, their rounded edges take the turn
-    n.keep_sharp, n.weight = True, 80
-    ob.data = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    ob.modifiers.clear()
-
+from hero import COLORS, LOOK, NAMES, arrays, decimate, game, group, save, shade  # noqa: E402
 
 light.start(128)
 bpy.ops.import_scene.gltf(filepath=str(HERE.parent / "models/car1.glb"))
@@ -150,53 +69,9 @@ a = k.arrays()
 b = parts["body"]
 parts["body"] = [np.concatenate([b[0], a[0]]), np.concatenate([b[1], a[1]]), np.concatenate([b[2], np.full(len(a[0]), NAMES.index("Black"))]), np.concatenate([b[3], a[6] + len(b[0])])]
 
-# Shade: how much sky and how much ground every vertex sees, with the car standing on open ground.
-floor = light.mesh_from("Floor", np.array([(-60, -60, 0), (60, -60, 0), (60, 60, 0), (-60, 60, 0)], np.float32), np.array([(0, 1, 2), (0, 2, 3)]))
-floor.data.materials.append(light.flat("Black_", (0, 0, 0)))
-for n in glass:
-    obs[n].hide_render = True
-for m in bpy.data.materials:  # an even, pale car: the shade is the paint's to colour
-    if m.node_tree and m.name in LOOK:
-        b = next(x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED")
-        for s in ("Metallic", "Coat Weight", "Transmission Weight"):
-            b.inputs[s].default_value = 0
-        for l in list(b.inputs["Base Color"].links):
-            m.node_tree.links.remove(l)
-        b.inputs["Base Color"].default_value = (*(light.hexlin(LOOK[m.name][0]) * 0.8), 1)
-order = [k for k in parts if k != "glass"]
-spans, at = {}, 0
-for k in order:
-    spans[k] = (at, at + len(parts[k][0]))
-    at += len(parts[k][0])
-pos = light.flip(np.concatenate([parts[k][0] for k in order]).astype(np.float32))
-nor = light.flip(np.concatenate([parts[k][1] for k in order]).astype(np.float32))
-tri = np.concatenate([parts[k][3] + spans[k][0] for k in order])
-# The scene still stands with its nose along -x: turn it as the arrays were.
-root = bpy.data.objects.new("Turn", None)
-bpy.context.scene.collection.objects.link(root)
-for o in list(bpy.context.scene.objects):
-    if o.parent is None and o not in (root, floor):
-        o.parent = root
-root.rotation_euler = (0, 0, np.pi / 2)
-bpy.context.view_layer.update()
-light.sky(None)
-f = light.feelers(pos, nor, tri)
-light.bake(f, {"DIRECT", "INDIRECT"}, 256, "VERTEX_COLORS")
-up = light.read(f).mean(1)
-light.scene.world = None
-b = next(x for x in bpy.data.materials["Black_"].node_tree.nodes if x.type == "BSDF_PRINCIPLED")
-b.inputs["Emission Color"].default_value, b.inputs["Emission Strength"].default_value = (1, 1, 1, 1), 1.0
-light.bake(f, {"DIRECT", "INDIRECT"}, 256, "VERTEX_COLORS")
-down = light.read(f).mean(1)
-shade, _ = light.settle(np.stack([up, down, up], 1), pos, nor, tri, 0.004)
-
-out, col = {}, np.array([mesh.rgb(LOOK[n][0]) for n in NAMES])
-for k, (p, n, m, t) in parts.items():
-    s = shade[spans[k][0]:spans[k][1], :2] if k in spans else np.tile([0.8, 0.5], (len(p), 1))
-    if k in pivot or "Wheel_" + k.upper() in pivot or k == "steer":
-        p = p - pivot["Steering_Wheel" if k == "steer" else "Wheel_" + k.upper()]
-    out |= {f"{k}/pos": p.astype(np.float32), f"{k}/nor": n.astype(np.float32), f"{k}/col": col[m].astype(np.uint8), f"{k}/layer": m.astype(np.uint8), f"{k}/tri": t.astype(np.int32), f"{k}/shade": s.astype(np.float32)}
-    print("CAR", k, len(p), len(t))
+about = {k: np.array(pivot["Steering_Wheel" if k == "steer" else "Wheel_" + k.upper()]) for k in ("steer", "fl", "fr", "rl", "rr")}
+seen, root = shade(parts, obs, glass)
+out = arrays(parts, seen, about)
 
 # The little brothers parked about town: one simple piece, painted by the copy.
 low = []
@@ -216,15 +91,14 @@ for o in low:
     o.matrix_world = Matrix.Rotation(-np.pi / 2, 4, "Z") @ o.matrix_world
 bpy.context.view_layer.update()
 p, n, m, t = group(low)
-c = col[m].copy()
+c = COLORS[m].copy()
 tint = m == NAMES.index("Paint")
 c[tint] = 255
 pane = m == NAMES.index("Glass")
 c[pane] = mesh.rgb("#3d5a6b")
 out |= {"low/pos": p.astype(np.float32), "low/nor": n.astype(np.float32), "low/col": c.astype(np.uint8), "low/uv": p[:, [0, 1]].astype(np.float32), "low/layer": np.where(pane, mesh.LAYER["glass"], 0).astype(np.uint8), "low/glow": tint.astype(np.uint8), "low/tri": t.astype(np.int32), "low/small": np.zeros(len(t), bool)}
 print("CAR low", len(p), len(t), p.min(0).round(2), p.max(0).round(2))
-np.savez(HERE / "build/car.npz", **out)
-(HERE.parent / "src/render/car.json").write_text(json.dumps(dict(note="Generated by art/car.py.", pivots=pivot, steerAxis=axis, materials=[dict(name=n, rough=LOOK[n][1], metal=LOOK[n][2], kind=LOOK[n][3]) for n in NAMES]), indent=1))
+save("car", out, pivots=pivot, steerAxis=axis)
 
 if "--" in sys.argv:
     for o in list(bpy.context.scene.objects):
@@ -242,7 +116,7 @@ if "--" in sys.argv:
     b.inputs["Emission Strength"].default_value = 1
     for x, what in ((-2.6, "paint"), (0.6, "shade"), (3.6, "low")):
         for k in ([k for k in parts if k != "glass"] if what != "low" else ["low"]):
-            piv = np.array(pivot["Steering_Wheel"]) if k == "steer" else np.array(pivot["Wheel_" + k.upper()]) if "Wheel_" + k.upper() in pivot else np.zeros(3)
+            piv = about.get(k, np.zeros(3))
             c = light.lin(out[k + "/col"] / 255) if what != "shade" else np.repeat((out[k + "/shade"] @ [0.75, 0.35])[:, None], 3, 1).astype(np.float32)
             ob = light.mesh_from(k + what, light.flip(out[k + "/pos"] + piv.astype(np.float32) + np.array([x, 0, 0], np.float32)), out[k + "/tri"], c, None, None, light.flip(out[k + "/nor"]))
             ob.data.materials.append(e if what == "shade" else bpy.data.materials.get("Pp") or light.paint("Pp", shiny=True))

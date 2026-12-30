@@ -304,6 +304,11 @@ export function finish<M extends THREE.MeshStandardMaterial>(m: M, s: Surface): 
       #ifdef USE_CLEARCOAT
         geometryClearcoatNormal = clearcoatNormal;
       #endif
+      #ifdef MIRRORS
+        // How much of its surroundings a surface mirrors: three works it out in the chunk replaced here, and without it
+        // bare metal is black. Only what asks for it gets it: everything else was tuned by eye without.
+        material.dfg = texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normal, geometryViewDir)))).rg;
+      #endif
       IncidentLight directLight;
       directLight.visible = true;
       float sunlit = dot(flatNormal, toSun) > -0.05 ? sunShade(vWorld, flatNormal) : 0.0;

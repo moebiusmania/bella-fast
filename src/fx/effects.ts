@@ -17,6 +17,7 @@ const FURROW = new THREE.Color(0.16, 0.1, 0.05);
 const SPARK = new THREE.Color(9, 4.2, 1.1);
 const BLADE = new THREE.Color(0.2, 0.36, 0.05);
 const AIR = new THREE.Color(0.7, 0.8, 1);
+const MOTE = new THREE.Color(0.5, 3.4, 2.2);
 
 /** Everything the car throws up behind it. */
 export class Effects {
@@ -26,13 +27,22 @@ export class Effects {
   private skids = new Skids();
   private flames = new Flames();
   private glow = new Glow();
-  private owed = { smoke: 0, dust: 0, spray: 0, air: 0, wake: 0 };
+  private owed = { smoke: 0, dust: 0, spray: 0, air: 0, wake: 0, motes: 0 };
+  private wheels = true;
 
   constructor(
     private world: World,
     model: CarModel,
   ) {
+    this.board(model);
     world.scene.add(this.puffs.mesh, this.sparks.mesh, this.bits.mesh, this.skids.mesh, this.glow.group);
+  }
+
+  /** From now on they are this car's. */
+  board(model: CarModel) {
+    this.wheels = model.build.wheels;
+    this.flames.mount(model.build.pipe);
+    this.glow.mount(model.build.headlamp);
     model.body.add(this.flames.group, this.glow.beams);
   }
 
@@ -81,6 +91,7 @@ export class Effects {
     const digging = moving && dry && !car.paved && v > 5 ? Math.min(1, 0.25 + Math.abs(car.side) * 0.12 + (car.braking ? 0.4 : 0)) : 0;
     [...rear, ...front].forEach((w, i) => {
       const y = car.y;
+      if (!this.wheels) return;
       if (car.paved) this.skids.press(i, w.x, w.z, y, 0.085, i < 2 || car.braking ? rubbing * 0.72 : rubbing * 0.35, RUBBER);
       else this.skids.press(i, w.x, w.z, y, 0.09, i < 2 ? digging * 0.6 : 0, FURROW);
     });
@@ -93,14 +104,25 @@ export class Effects {
       }
     };
     const r = () => Math.random() - 0.5;
-    const pick = () => rear[Math.random() < 0.5 ? 0 : 1];
-    emit('smoke', rubbing > 0.25 ? 70 * rubbing * Math.min(1, v / 14) : 0, () => {
+    // Thrown up by a rear wheel, or blown out from under the saucer all round.
+    const pick = () => {
+      if (this.wheels) return { ...rear[Math.random() < 0.5 ? 0 : 1], out: [0, 0] };
+      const a = Math.random() * Math.PI * 2;
+      const [x, z] = [Math.cos(a), Math.sin(a)];
+      return { x: car.x + x * 1.1, z: car.z + z * 1.1, out: [x * 2.6, z * 2.6] };
+    };
+    // The saucer has no tyres to burn: sliding, it sheds sparks of light from its rim.
+    emit('motes', !this.wheels && rubbing > 0.25 ? 80 * rubbing * Math.min(1, v / 14) : 0, () => {
+      const { x, z, out } = pick();
+      this.sparks.add({ x: x + out[0] * 0.12, y: car.y + 0.45 + r() * 0.3, z: z + out[1] * 0.12, vx: car.vx * 0.3 + out[0] * 0.6 + r(), vy: 0.6 + Math.random() * 1.4, vz: car.vz * 0.3 + out[1] * 0.6 + r(), life: 0.45 + Math.random() * 0.5, width: 0.01, trail: 0.028, color: MOTE, gravity: -0.8, bounce: 0 });
+    });
+    emit('smoke', this.wheels && rubbing > 0.25 ? 70 * rubbing * Math.min(1, v / 14) : 0, () => {
       const w = pick();
       this.puffs.add({ x: w.x + r() * 0.3, y: 0.16, z: w.z + r() * 0.3, vx: car.vx * 0.22 + r() * 1.4, vy: 0.5 + Math.random() * 0.9, vz: car.vz * 0.22 + r() * 1.4, size: 0.35 + Math.random() * 0.25, grow: 1.7 + Math.random(), life: 0.9 + Math.random() * 0.8, color: SMOKE, alpha: 0.34 * rubbing, weight: -0.25 });
     });
     emit('dust', !car.paved && dry && moving && v > 4 ? 46 * Math.min(1, v / 18) : 0, () => {
       const w = pick();
-      this.puffs.add({ x: w.x, y: 0.14, z: w.z, vx: car.vx * 0.3 + r() * 1.8, vy: 0.7 + Math.random() * 1.1, vz: car.vz * 0.3 + r() * 1.8, size: 0.35, grow: 1.5 + Math.random(), life: 0.9 + Math.random() * 0.9, color: EARTH, alpha: 0.26, weight: 0 });
+      this.puffs.add({ x: w.x, y: 0.14, z: w.z, vx: car.vx * 0.3 + w.out[0] + r() * 1.8, vy: 0.7 + Math.random() * 1.1, vz: car.vz * 0.3 + w.out[1] + r() * 1.8, size: 0.35, grow: 1.5 + Math.random(), life: 0.9 + Math.random() * 0.9, color: EARTH, alpha: 0.26, weight: 0 });
       if (Math.random() < 0.6)
         this.bits.add({ x: w.x + r() * 0.3, y: 0.12, z: w.z + r() * 0.3, vx: car.vx * 0.45 + r() * 3, vy: 1.8 + Math.random() * 2.6, vz: car.vz * 0.45 + r() * 3, life: 0.6 + Math.random() * 0.4, width: 0.012, trail: 0.022, color: Math.random() < 0.75 ? BLADE : FURROW, gravity: 9, bounce: 0.1 });
     });

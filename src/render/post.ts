@@ -37,6 +37,8 @@ export class Post {
   look: Look = { exposure: 1, shadows: new THREE.Color(1, 1, 1), lights: new THREE.Color(1, 1, 1), saturation: 1, contrast: 1, bloom: 1, shafts: 0, vignette: 1 };
   /** Where the car is: its pixels travel with the camera and stay sharp. */
   readonly toCar = new THREE.Matrix4();
+  /** Half the car's width, its height, half its length. */
+  readonly carSize = new THREE.Vector3();
   /** Off in menus. */
   motion = true;
   /** Focus distance and how fast things blur away from it; 0 is off. */
@@ -187,18 +189,19 @@ export class Post {
       }`,
     );
     this.move = new Pass(
-      { map: { value: null }, ...shared, before: { value: new THREE.Matrix4() }, toCar: { value: this.toCar }, amount: { value: 1 }, focus: { value: this.focus }, eye: this.aoPass.material.uniforms.eye, texel: { value: new THREE.Vector2() } },
+      { map: { value: null }, ...shared, before: { value: new THREE.Matrix4() }, toCar: { value: this.toCar }, carSize: { value: this.carSize }, amount: { value: 1 }, focus: { value: this.focus }, eye: this.aoPass.material.uniforms.eye, texel: { value: new THREE.Vector2() } },
       /* glsl */ `
       ${DEPTH}
       ${IGN}
       uniform sampler2D map;
       uniform mat4 before;
       uniform mat4 toCar;
+      uniform vec3 carSize;
       uniform float amount;
       uniform vec2 focus;
       uniform vec3 eye;
       uniform vec2 texel;
-      bool onCar(vec3 p) { vec3 q = (toCar * vec4(p, 1.0)).xyz; return abs(q.x) < 1.05 && q.y > 0.035 && q.y < 1.75 && abs(q.z) < 1.95; }
+      bool onCar(vec3 p) { vec3 q = (toCar * vec4(p, 1.0)).xyz; return abs(q.x) < carSize.x && q.y > 0.035 && q.y < carSize.y && abs(q.z) < carSize.z; }
       float blurOf(float z, vec2 uv) { float d = distance(worldAt(uv, z), eye); return clamp((d - focus.x) * focus.y / max(d, 0.1), -1.0, 1.0); }
       void main() {
         float z = texture2D(depthMap, at).r;

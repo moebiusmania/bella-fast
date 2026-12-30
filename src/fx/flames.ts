@@ -5,6 +5,7 @@ import { U } from '../render/shade';
 export class Flames {
   readonly group = new THREE.Group();
   private power = { value: 0 };
+  private light = new THREE.Vector3(); // from where the flames light the road
 
   constructor() {
     const g = new THREE.CylinderGeometry(1, 1, 1, 18, 14, true).translate(0, 0.5, 0).rotateX(-Math.PI / 2); // grows towards -z
@@ -42,13 +43,18 @@ export class Flames {
           gl_FragColor = vec4(c * wave, core * (1.0 - vT) * power);
         }`,
     });
-    for (const x of [-0.36, 0.36]) {
+    for (let i = 0; i < 2; i++) {
       const f = new THREE.Mesh(g, m);
-      f.position.set(x, 0.3, -1.76);
       f.renderOrder = 42;
       f.frustumCulled = false;
       this.group.add(f);
     }
+  }
+
+  /** Out of a car's pipes: the left one, and its mirror image. */
+  mount([x, y, z]: readonly [number, number, number]) {
+    this.group.children.forEach((f, i) => f.position.set(i ? x : -x, y, z));
+    this.light.set(0, y + 0.05, z - 0.54);
   }
 
   update(on: boolean, dt: number) {
@@ -60,7 +66,7 @@ export class Flames {
       return;
     }
     this.group.updateWorldMatrix(true, false);
-    const p = new THREE.Vector3(0, 0.35, -2.3).applyMatrix4(this.group.matrixWorld);
+    const p = this.light.clone().applyMatrix4(this.group.matrixWorld);
     U.nitro.value.set(p.x, p.y, p.z, this.power.value * (0.85 + 0.15 * Math.sin(U.time.value * 60)) * 0.6);
   }
 }

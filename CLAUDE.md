@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Bella Fast: an arcade racing game in the browser (TypeScript + three.js, Vite, Bun), set in Italy's Po Valley, driving a small Fiat Panda-style car. The look is that of an animated film (Pixar-like): soft luminous daylight, fat rounded shapes, pastel sheds. The first (and so far only) map is a fictional industrial zone; more Po Valley maps may follow, so keep map-specific data in `src/maps/<map>/` and out of general code. Interface text is Italian.
+Bella Fast: an arcade racing game in the browser (TypeScript + three.js, Vite, Bun), set in Italy's Po Valley, driving a small Fiat Panda-style car (or, as a joke, a UFO). The look is that of an animated film (Pixar-like): soft luminous daylight, fat rounded shapes, pastel sheds. The first (and so far only) map is a fictional industrial zone; more Po Valley maps may follow, so keep map-specific data in `src/maps/<map>/` and out of general code. Interface text is Italian.
 
 ## Saving tokens
 
@@ -19,15 +19,15 @@ Use rtk and caveman as much as possible:
 ```sh
 bun run dev                     # Vite dev server
 bun run build                   # tsc --noEmit + vite build (type check is part of the build)
-bun test                        # headless tests: sim, session, touch and tilt, pace
+bun test                        # headless tests: sim, session, rig, touch and tilt, pace
 bun test -t 'nitro'             # run a single test by name pattern
-bun run art                     # lists what can be rebuilt: car, garage, town, light [mood], all (Blender + Python)
+bun run art                     # lists what can be rebuilt: car, ufo, garage, town, light [mood], all (Blender + Python)
 python3 scripts/gen_icon.py     # the app's icons, from the car's Blender file -> public/icons
 bun run export:car              # models/car1_3d.blend -> models/car1.glb -> the game's car
 python3 scripts/extract_map.py  # drafts/zona_industriale_map.png -> src/maps/zona/trace.json; then bun run art all
 ```
 
-URL parameters: `?mode=track`, `?light=day|morning|afternoon|night|fog` (both preselect in the menu), `?quality=low|high` (tablets and phones get `low` by themselves), `?fps` (frame rate and pixels per CSS pixel). For debugging: `?drive` skips the menus, `?pose=x,z,heading` starts the car anywhere, `?eye=x,y,z,tx,ty,tz` holds the camera still. In dev, `window.stats` has draw calls, triangles, the screen and `ready`, for scripted screenshots.
+URL parameters: `?car=ufo`, `?mode=track`, `?light=day|morning|afternoon|night|fog` (these preselect in the menu), `?quality=low|high` (tablets and phones get `low` by themselves), `?fps` (frame rate and pixels per CSS pixel). For debugging: `?drive` skips the menus, `?pose=x,z,heading` starts the car anywhere, `?eye=x,y,z,tx,ty,tz` holds the camera still. In dev, `window.stats` has draw calls, triangles, the screen and `ready`, for scripted screenshots.
 
 ## Architecture
 
@@ -37,7 +37,9 @@ URL parameters: `?mode=track`, `?light=day|morning|afternoon|night|fog` (both pr
 
 **`src/sim/`: pure simulation, no renderer.** `Car.step(dt, drive, course)` moves a point with a heading over a `Course` (`paved`, `contact`, `height`, `wet`): `Track` (circuit and barriers, `project()` for laps and autopilot) or `OpenCourse` (streets, yards, building boxes, posts, fence, water). At the waterline the car stops 1 s, folds its wheels flat and hovers at reduced speed until it is back on flat ground. Speeds on the dial are `SHOWN_KMH` times the simulated m/s.
 
-**`src/game/`**: `session.ts` is one drive (fixed substeps, countdown, laps, best lap in localStorage, rescue) and is tested headless; `rig.ts` springs, wheels and steering from the car's state; `camera.ts` three views (close, high, cockpit) that stay out of buildings; `attract.ts` the title's film (the autopilot laps, TV cameras follow); `input.ts` keyboard, gamepad and fingers as one `Drive` plus one-shot `Press`es; `touch.ts` the stick, and the things already on screen that fingers use (dial = nitro, map = pause, car = horn, road = look around, two taps = view): add no buttons; `tilt.ts` the gyroscope, added to the stick, level = how it is held on setting off; `audio.ts` synthesises every sound, created at the first key or click.
+**`src/game/`**: `session.ts` is one drive (fixed substeps, countdown, laps, best lap in localStorage, rescue) and is tested headless; `rig.ts` springs, wheels and steering from the car's state (`drive()`), or the saucer's floating and banking (`float()`); `camera.ts` three views (close, high, cockpit) that stay out of buildings; `attract.ts` the title's film (the autopilot laps, TV cameras follow); `input.ts` keyboard, gamepad and fingers as one `Drive` plus one-shot `Press`es; `touch.ts` the stick, and the things already on screen that fingers use (dial = nitro, map = pause, car = horn, road = look around, two taps = view): add no buttons; `tilt.ts` the gyroscope, added to the stick, level = how it is held on setting off; `audio.ts` synthesises every sound, created at the first key or click.
+
+**The cars.** HOBBY-T and UFO drive the same: `src/sim/` doesn't know which one it is, and they share the best lap. They differ in `BUILDS` (`src/render/carmodel.ts`: parts, seat, lamps, exhausts; `wheels: false` is the saucer), `Rig`, `Effects.board()`, the voice in `audio.ts` and `CARS` in `src/ui/menu.ts` (names and paints).
 
 **`src/main.ts`** is the state machine and the frame. Screens: `loading`, `title`, `garage`, `track`, `drive`, `pause` (`src/ui/menu.ts`: DOM in `index.html`, spatial focus with arrows or pad). The car model is one object that moves between the world and the garage scene; `world.shine()` must run after the garage has used the shared light uniforms.
 
@@ -58,7 +60,7 @@ URL parameters: `?mode=track`, `?light=day|morning|afternoon|night|fog` (both pr
 
 ## Assets
 
-- `models/`: `car1_3d.blend` is the car's source (`*.py` build and animate it), `car1.glb` its export, `trees/*.glb` the tree shapes. `art/car.py` and `art/trees.py` turn them into what the game loads.
+- `models/`: `car1_3d.blend` is the car's source (`*.py` build and animate it), `car1.glb` its export, `trees/*.glb` the tree shapes. `art/car.py` and `art/trees.py` turn them into what the game loads. `ufo_build.py` builds `ufo.blend` from nothing (edit the script, not the file: `blender -b --factory-startup -P models/ufo_build.py`, then `bun run art ufo`); `art/ufo.py` bakes it. What the two cars share, the table of materials included, is in `art/hero.py`.
 - `art/build/` holds intermediate results (about 300 MB, all rebuilt by `bun run art all`); `art/pack.py` needs them.
 - `scripts/gen_textures.py`, `gen_skyboxes.py`, `gen_loading.py` make ground textures, sky panoramas (PNG masters for the bake, WebP copies for the game) and loading paintings through a local ComfyUI at `localhost:8188`; `gen_asphalt.py` is procedural.
 - `drafts/` holds concept art, the map image and the original loading paintings; `renders/` preview GIFs; `prompts/` music-generation prompts for the soundtrack.

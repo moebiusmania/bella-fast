@@ -109,14 +109,18 @@ export class Glow {
           gl_FragColor = vec4(vec3(1.0, 0.9, 0.7), a * strength * 0.16);
         }`,
     });
-    for (const x of [-0.53, 0.53]) {
+    for (let i = 0; i < 2; i++) {
       const r = new THREE.Mesh(ray, rays);
-      r.position.set(x, 0.63, 1.72);
       r.rotation.x = 0.035;
       r.renderOrder = 37;
       r.frustumCulled = false;
       this.beams.add(r);
     }
+  }
+
+  /** Before a car's headlamps: the left one, and its mirror image. */
+  mount([x, y, z]: readonly [number, number, number]) {
+    this.beams.children.forEach((r, i) => r.position.set(i ? x : -x, y, z));
   }
 
   /** How much the air shows light: a little on a clear night, a lot in fog. */
