@@ -62,6 +62,12 @@ html, body { height: 100%; overflow: hidden; background: var(--ink); overscroll-
 .sign:focus-visible::before { background: var(--yellow); }
 .sign.back:focus-visible::before { background: var(--red); }
 
+/* The small white panel under a road sign: for what isn't a way to go. */
+.panel { padding: calc(1.1 * var(--u)) calc(1.6 * var(--u)) calc(1.2 * var(--u)); background: var(--white); color: var(--ink); border: calc(0.3 * var(--u)) solid var(--ink); border-radius: calc(0.7 * var(--u)); box-shadow: 0 0 0 calc(0.3 * var(--u)) var(--white), 0 calc(0.8 * var(--u)) calc(1.4 * var(--u)) rgb(20 26 60 / 0.35); font: 700 calc(2.6 * var(--u)) / 1 var(--sign); cursor: pointer; transition: transform 0.14s; }
+.panel:is(:hover, :focus-visible) { transform: translateY(calc(-0.4 * var(--u))); }
+.panel:active { transform: scale(0.98); }
+.panel:focus-visible { outline: calc(0.5 * var(--u)) solid var(--yellow); outline-offset: 0; }
+
 .board {
   position: absolute;
   top: calc(4.5 * var(--u));
@@ -92,7 +98,7 @@ nav { position: absolute; right: calc(6 * var(--u)); bottom: calc(6 * var(--u));
 }
 .demo { position: absolute; left: calc(60 * var(--u)); top: calc(41.5 * var(--u)); padding: calc(0.5 * var(--u)) calc(1.4 * var(--u)) calc(0.6 * var(--u)); background: var(--yellow); color: var(--ink); border: calc(0.35 * var(--u)) solid var(--ink); border-radius: calc(0.7 * var(--u)); font: 700 calc(2.8 * var(--u)) / 1 var(--sign); transform: rotate(4deg); }
 .title .sign { position: absolute; left: calc(8 * var(--u)); bottom: calc(11 * var(--u)); font-size: calc(4.6 * var(--u)); min-width: calc(38 * var(--u)); }
-.title #install { left: auto; right: calc(6 * var(--u)); top: calc(5 * var(--u)); bottom: auto; min-width: 0; font-size: calc(3.2 * var(--u)); }
+.title nav { top: calc(5 * var(--u)); bottom: auto; }
 /* A roadworks plate. */
 .news { position: absolute; right: calc(6 * var(--u)); bottom: calc(6 * var(--u)); max-width: calc(48 * var(--u)); padding: calc(1 * var(--u)) calc(1.8 * var(--u)) calc(1.1 * var(--u)); background: var(--yellow); color: var(--ink); border: calc(0.35 * var(--u)) solid var(--ink); border-radius: calc(0.8 * var(--u)); font: 700 calc(2.7 * var(--u)) / 1.15 var(--sign); }
 .news[hidden] { display: none; }
@@ -195,6 +201,9 @@ kbd { display: inline-block; min-width: 1.6em; margin-left: 0.18em; padding: 0.0
 }
 @media (max-aspect-ratio: 1/1) {
   :root { --u: clamp(5px, 1.25vw, 14px); }
+  /* Under the signs in the corner. */
+  .logo { top: calc(16 * var(--u)); }
+  .demo { top: calc(48.5 * var(--u)); }
   .desk { grid-template-columns: 1fr; inset: calc(15 * var(--u)) calc(5 * var(--u)) calc(16 * var(--u)); align-content: center; gap: calc(3 * var(--u)); }
   .garage .card { bottom: calc(17 * var(--u)); }
 }

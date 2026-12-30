@@ -5,7 +5,7 @@ import type { CarName, Lacquer } from '../render/carmodel';
 import { Minimap } from './minimap';
 
 export type Screen = 'loading' | 'title' | 'garage' | 'track' | 'drive' | 'pause';
-export type Action = 'next' | 'back' | 'resume' | 'rescue' | 'restart' | 'mute' | 'tilt' | 'menu' | 'install';
+export type Action = 'next' | 'back' | 'resume' | 'rescue' | 'restart' | 'mute' | 'tilt' | 'menu' | 'install' | 'full';
 export type Way = 'up' | 'down' | 'left' | 'right';
 
 type Paint = Lacquer & { id: string; name: string };
@@ -157,6 +157,15 @@ export class Menu {
 
   installable(on: boolean) {
     $('install').hidden = !on;
+  }
+
+  full(on: boolean) {
+    $('full').textContent = on ? 'Esci da schermo intero' : 'Schermo intero';
+  }
+
+  /** Whether the page may fill the screen. */
+  fullable(on: boolean) {
+    $('full').hidden = !on;
   }
 
   /** A word on the title screen; none takes it away. */

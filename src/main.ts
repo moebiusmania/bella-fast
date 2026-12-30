@@ -50,6 +50,9 @@ menu.muted(Sound.muted);
 menu.tilting(tilt.on);
 menu.tiltable(tilt.there);
 app.installable((on) => menu.installable(on));
+menu.full(false);
+// iPhones never let a page do it, and the installed game does it by itself.
+menu.fullable(document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen)').matches);
 
 /** Sound starts with the first key, click or button. */
 function wake() {
@@ -205,6 +208,12 @@ function act(a: Action) {
     return;
   }
   if (a === 'install') return menu.news(app.install());
+  if (a === 'full') {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    // Some browsers don't count a gamepad's button as asking.
+    else document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => menu.news(), () => menu.news('Per lo schermo intero serve un clic o la tastiera'));
+    return;
+  }
   if (a === 'back') sound?.back();
   else sound?.confirm();
   if (a === 'next') {
@@ -277,6 +286,13 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerdown', (e) => (hand = e.clientX));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && menu.screen === 'drive') menu.show('pause');
+});
+// Full screen, the browser keeps Esc to leave it: ask for it back, it is our pause. Where it isn't given, leaving pauses.
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  menu.full(on);
+  if (on) void (navigator as { keyboard?: { lock?(keys: string[]): Promise<void> } }).keyboard?.lock?.(['Escape']).catch(() => {});
+  else if (menu.screen === 'drive') menu.show('pause');
 });
 
 // ---------------------------------------------------------------- the frame
