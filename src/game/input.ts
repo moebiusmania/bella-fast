@@ -39,7 +39,7 @@ export class Input {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       this.device = 'keyboard';
       this.keys.add(e.code);
-      if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Enter', 'NumpadEnter'].includes(e.code)) e.preventDefault(); // the game presses its own buttons
+      if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Backspace', 'Enter', 'NumpadEnter', 'Escape'].includes(e.code)) e.preventDefault(); // the game presses its own buttons, and closes its own lists
       if (!e.repeat && KEYS[e.code]) this.queue.push(KEYS[e.code]);
     });
     window.addEventListener('keyup', (e) => {

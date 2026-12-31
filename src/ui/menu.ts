@@ -1,11 +1,12 @@
 import { buildLevel, type Mode } from '../maps/zona';
+import type { Station } from '../game/audio';
 import type { Device } from '../game/input';
 import type { MoodName } from '../render/moods';
 import type { CarName, Lacquer } from '../render/carmodel';
 import { Minimap } from './minimap';
 
 export type Screen = 'loading' | 'title' | 'garage' | 'track' | 'drive' | 'pause';
-export type Action = 'next' | 'back' | 'resume' | 'rescue' | 'restart' | 'mute' | 'tilt' | 'menu' | 'install' | 'full';
+export type Action = 'next' | 'back' | 'resume' | 'rescue' | 'restart' | 'mute' | 'tilt' | 'menu' | 'install' | 'full' | 'music';
 export type Way = 'up' | 'down' | 'left' | 'right';
 
 type Paint = Lacquer & { id: string; name: string };
@@ -44,12 +45,16 @@ const CARS: { car: CarName; name: string; from: string; about: string; paints: P
 const TRACK = 'Zona industriale';
 const MODES: { mode: Mode; name: string; about: string }[] = [
   { mode: 'open', name: 'Area di pratica', about: 'Giri dove vuoi, senza tempo.' },
-  { mode: 'track', name: 'Giro a tempo', about: 'Il circuito tra i capannoni, 2,4 km.' },
+  { mode: 'track', name: 'Giro a tempo', about: 'Il circuito tra i capannoni, 2,4\u00a0km.' },
 ];
 const LIGHTS: { light: MoodName; name: string }[] = [
   { light: 'day', name: 'Giorno' },
   { light: 'night', name: 'Notte' },
   { light: 'fog', name: 'Nebbia' },
+];
+const RADIO: { station: Station; name: string }[] = [
+  { station: 'crossover', name: 'Crossover' },
+  { station: 'dance', name: 'Dance' },
 ];
 const NOTES = ['Si scalda il motore', 'Si gonfiano le gomme', 'Si dà una lucidata', 'Si fa il pieno'];
 const PAINTINGS = [1444986486, 2540206707, 3870801744].map((n) => `${import.meta.env.BASE_URL}loading/zona_industriale_${n}.webp`);
@@ -63,9 +68,12 @@ export class Menu {
   mode: Mode;
   light: MoodName;
   car: CarName;
+  radio: Station = RADIO[0].station;
   /** The paint last chosen for each car. */
   private painted = Object.fromEntries(CARS.map((c) => [c.car, c.paints[0]])) as Record<CarName, Paint>;
   private root = $('ui');
+  private volume = $<HTMLInputElement>('music');
+  private loud = 70; // %: what the music goes back to when it is turned on again; at first, as in audio.ts
 
   constructor(
     choice: { car: CarName; mode: Mode; light: MoodName },
@@ -79,7 +87,17 @@ export class Menu {
     this.present(this.car);
     for (const { mode, name, about } of MODES) this.option('modes', mode, `${name}<small>${about}</small>`, () => (this.mode = mode));
     for (const { light, name } of LIGHTS) this.option('lights', light, `<img src="${photo(light)}" alt="">${name}`, () => (this.light = light));
+    for (const { station, name } of RADIO) this.option('stations', station, name, () => (this.radio = station));
+    for (const b of this.root.querySelectorAll<HTMLElement>('[data-open]')) b.addEventListener('click', () => {
+      $<HTMLDialogElement>(b.dataset.open!).showModal();
+      this.first()?.focus({ focusVisible: true } as FocusOptions);
+    });
+    for (const d of this.root.querySelectorAll('dialog')) d.addEventListener('click', (e) => e.target === d && this.close()); // beside the list
     for (const b of this.root.querySelectorAll<HTMLElement>('[data-do]')) b.addEventListener('click', () => this.act(b.dataset.do as Action));
+    this.volume.addEventListener('input', () => {
+      this.gauge();
+      this.act('music');
+    });
     this.newPainting();
     this.reflect();
   }
@@ -109,25 +127,39 @@ export class Menu {
       choose();
       this.reflect();
     };
-    b.addEventListener('focus', pick);
+    const set = $(group);
+    if (!set.closest('dialog')) b.addEventListener('focus', pick); // a list that was opened waits for a yes
     b.addEventListener('click', () => {
       pick();
-      this.first()?.focus({ focusVisible: true } as FocusOptions); // chosen: on to the way out
+      if (!this.close()) this.first()?.focus({ focusVisible: true } as FocusOptions); // chosen: on to the way out
     });
-    const set = $(group);
     set.setAttribute('role', 'radiogroup');
     set.append(b);
   }
 
   private reflect() {
-    for (const b of this.root.querySelectorAll<HTMLElement>('.option')) b.setAttribute('aria-checked', String([this.car, this.mode, this.light, this.paint.id].includes(b.dataset.value!)));
+    for (const b of this.root.querySelectorAll<HTMLElement>('.option')) b.setAttribute('aria-checked', String([this.car, this.mode, this.light, this.paint.id, this.radio].includes(b.dataset.value!)));
+    $('radio-is').textContent = RADIO.find((r) => r.station === this.radio)!.name;
     const img = $<HTMLImageElement>('card-photo');
     if (!img.src.endsWith(photo(this.light))) img.src = photo(this.light);
     Minimap.stamp($<HTMLCanvasElement>('stamp-map'), buildLevel(this.mode));
   }
 
+  /** The list that is open over the screen. */
+  private get list() {
+    return this.root.querySelector<HTMLDialogElement>('dialog[open]');
+  }
+
+  /** Closes it, back to the button that opened it. Returns whether there was one. */
+  close(): boolean {
+    const { list } = this;
+    list?.close();
+    if (list) this.root.querySelector<HTMLElement>(`[data-open="${list.id}"]`)!.focus({ focusVisible: true } as FocusOptions);
+    return !!list;
+  }
+
   private first() {
-    return this.root.querySelector<HTMLElement>(`section.${this.screen} [data-first]`);
+    return (this.list ?? this.root).querySelector<HTMLElement>(this.list ? '[aria-checked="true"]' : `section.${this.screen} [data-first]`);
   }
 
   show(screen: Screen) {
@@ -143,7 +175,33 @@ export class Menu {
   }
 
   muted(on: boolean) {
-    $('mute').textContent = on ? 'Audio spento' : 'Audio acceso';
+    for (const b of this.root.querySelectorAll('[data-do="mute"]')) b.textContent = on ? 'Audio spento' : 'Audio acceso';
+  }
+
+  /** How loud the music is, 0..1. */
+  get music() {
+    return this.volume.valueAsNumber / 100;
+  }
+  set music(v: number) {
+    this.volume.value = String(v * 100);
+    this.gauge();
+  }
+
+  private gauge() {
+    const v = this.volume.valueAsNumber;
+    if (v) this.loud = v;
+    $('music-is').textContent = v ? `Musica ${v}%` : 'Musica spenta';
+    this.volume.setAttribute('aria-valuetext', v ? `${v}%` : 'spenta');
+    this.volume.style.setProperty('--level', `${v}%`);
+  }
+
+  /** Moves the slider as a hand would. Returns whether it moved. */
+  private slide(to: number): boolean {
+    const was = this.volume.value;
+    this.volume.value = String(to); // stops at the ends by itself
+    if (this.volume.value === was) return false;
+    this.volume.dispatchEvent(new Event('input'));
+    return true;
   }
 
   tilting(on: boolean) {
@@ -190,22 +248,24 @@ export class Menu {
     $('loading-note').textContent = NOTES[Math.min(NOTES.length - 1, Math.floor(share * NOTES.length))];
   }
 
-  /** Presses the thing in focus. */
+  /** Presses the thing in focus; the music it turns off, or on again. */
   confirm() {
     const el = document.activeElement as HTMLElement | null;
+    if (el === this.volume) return void this.slide(this.music ? 0 : this.loud);
     (el && this.root.contains(el) ? el : this.first())?.click();
   }
 
-  /** To the nearest button that way. Returns whether there was one. */
+  /** To the nearest button that way; on the slider, left and right are quieter and louder. Returns whether anything moved. */
   move(way: Way): boolean {
-    const all = [...this.root.querySelectorAll<HTMLElement>(`section.${this.screen} button`)].filter((b) => b.offsetParent);
+    const all = [...(this.list ?? this.root.querySelector(`section.${this.screen}`)!).querySelectorAll<HTMLElement>(':is(button, input):enabled')].filter((b) => b.offsetParent);
     const now = document.activeElement as HTMLElement;
     if (!all.includes(now)) {
       this.first()?.focus();
       return true;
     }
+    if (now === this.volume && (way === 'left' || way === 'right')) return this.slide(this.volume.valueAsNumber + (way === 'left' ? -10 : 10));
     const mid = (e: HTMLElement) => {
-      const r = e.getBoundingClientRect();
+      const r = (e.closest('label') ?? e).getBoundingClientRect(); // the slider's whole sign
       return [r.left + r.width / 2, r.top + r.height / 2];
     };
     const [x, y] = mid(now);
@@ -219,6 +279,9 @@ export class Menu {
       if (along < 8 || across > along * 3 + 60) continue;
       if (along + across * 2 < least) [best, least] = [e, along + across * 2];
     }
+    // Focus chooses: coming to a group, land on what is chosen there, or passing through would change it.
+    const group = best?.closest('[role="radiogroup"]');
+    if (group && !group.contains(now)) best = group.querySelector<HTMLElement>('[aria-checked="true"]') ?? best;
     best?.focus({ focusVisible: true } as FocusOptions);
     return !!best;
   }

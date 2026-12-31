@@ -23,6 +23,8 @@ html, body { height: 100%; overflow: hidden; background: var(--ink); overscroll-
 #ui[data-screen='drive'] > .hud,
 #ui[data-screen='pause'] > :is(.hud, .pause) { visibility: visible; opacity: 1; transition: opacity 0.25s; }
 #ui:not([data-device='keyboard']) .kb, #ui:not([data-device='gamepad']) .pad, #ui:not([data-device='touch']) .touch, #ui[data-device='touch'] :is(.keyed, .hints) { display: none; }
+/* Nothing to point at while driving. */
+body:has(> #ui[data-screen='drive']) { cursor: none; }
 /* Clear of a phone's notch. */
 #ui > :is(.title, .garage, .track, .hud) { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); }
 
@@ -54,12 +56,12 @@ html, body { height: 100%; overflow: hidden; background: var(--ink); overscroll-
 .sign.back::before { background: var(--ink); }
 .sign.back::after { inset: calc(0.42 * var(--u)) calc(0.42 * var(--u)) calc(0.42 * var(--u)) calc(0.75 * var(--u)); }
 .sign.go { --face: var(--red); --edge: #9c1f17; font-family: var(--logo); font-weight: 400; }
-.sign:is(:hover, :focus-visible) { transform: translateX(calc(1.1 * var(--u))) scale(1.03); }
+.sign:is(:hover, :focus-visible, :has(:focus-visible)) { transform: translateX(calc(1.1 * var(--u))) scale(1.03); }
 .sign.back:is(:hover, :focus-visible) { transform: translateX(calc(-1.1 * var(--u))) scale(1.03); }
 .sign[hidden], .keys p[hidden] { display: none; }
-.sign:active { transform: scale(0.98); }
+.sign:not(.music):active { transform: scale(0.98); }
 .sign:focus-visible { outline: none; }
-.sign:focus-visible::before { background: var(--yellow); }
+.sign:is(:focus-visible, :has(:focus-visible))::before { background: var(--yellow); }
 .sign.back:focus-visible::before { background: var(--red); }
 
 /* The small white panel under a road sign: for what isn't a way to go. */
@@ -128,16 +130,29 @@ nav { position: absolute; right: calc(6 * var(--u)); bottom: calc(6 * var(--u));
 .choices { display: grid; gap: calc(3 * var(--u)); }
 fieldset { border: 0; padding: 0; display: grid; gap: calc(1.1 * var(--u)); min-width: 0; }
 legend { padding: calc(0.4 * var(--u)) calc(1.2 * var(--u)) calc(0.5 * var(--u)); margin-bottom: calc(1.1 * var(--u)); background: var(--ink); border-radius: calc(0.6 * var(--u)); font-size: calc(2.4 * var(--u)); }
-.option { display: grid; padding: calc(1.1 * var(--u)) calc(1.6 * var(--u)) calc(1.2 * var(--u)); border: calc(0.42 * var(--u)) solid var(--white); border-radius: calc(1 * var(--u)); background: var(--white); color: var(--ink); font: 700 calc(3.1 * var(--u)) / 1.1 var(--sign); text-align: left; cursor: pointer; box-shadow: 0 calc(0.6 * var(--u)) calc(1.2 * var(--u)) rgb(20 26 60 / 0.3); transition: transform 0.14s; }
+.option, .drop { display: grid; padding: calc(1.1 * var(--u)) calc(1.6 * var(--u)) calc(1.2 * var(--u)); border: calc(0.42 * var(--u)) solid var(--white); border-radius: calc(1 * var(--u)); background: var(--white); color: var(--ink); font: 700 calc(3.1 * var(--u)) / 1.1 var(--sign); text-align: left; cursor: pointer; box-shadow: 0 calc(0.6 * var(--u)) calc(1.2 * var(--u)) rgb(20 26 60 / 0.3); transition: transform 0.14s; }
 .option small { font: 600 calc(2.15 * var(--u)) / 1.2 var(--sign); }
 .option[aria-checked='true'] { background: var(--blue); color: var(--white); }
+.extras { display: grid; grid-template-columns: 1fr 1fr; gap: calc(1.1 * var(--u)); }
+/* Shows what was chosen, and opens the list to choose from. */
+.drop { position: relative; }
+.drop small { font: 600 calc(2.15 * var(--u)) / 1.2 var(--sign); }
+.drop::after { content: ''; position: absolute; right: calc(1.6 * var(--u)); top: 50%; width: calc(1.9 * var(--u)); height: calc(1.1 * var(--u)); translate: 0 -50%; background: currentColor; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.drop:disabled { background: #c9ccd6; border-color: #c9ccd6; color: #5b6078; box-shadow: none; cursor: not-allowed; }
+dialog { margin: auto; padding: calc(1 * var(--u)); border: 0; background: none; color: inherit; overflow: visible; }
+dialog::backdrop { background: rgb(27 33 64 / 0.6); }
+dialog legend { font-size: calc(3.4 * var(--u)); }
+dialog .option { min-width: calc(40 * var(--u)); padding-block: calc(1.6 * var(--u)) calc(1.7 * var(--u)); }
 .option:is(:hover, :focus-visible) { transform: translateX(calc(0.6 * var(--u))); }
-.option:focus-visible { outline: calc(0.5 * var(--u)) solid var(--yellow); outline-offset: 0; }
+:is(.option, .drop):focus-visible { outline: calc(0.5 * var(--u)) solid var(--yellow); outline-offset: 0; }
+/* Rows, so that going up and down past them with the keys changes nothing. */
+#modes { grid-template-columns: 1fr 1fr; }
+#modes .option { align-content: start; }
 #lights { grid-template-columns: repeat(3, 1fr); }
-#lights legend { grid-column: 1 / -1; }
+:is(#modes, #lights) legend { grid-column: 1 / -1; }
 #lights .option { padding: calc(0.4 * var(--u)) calc(0.4 * var(--u)) calc(0.8 * var(--u)); gap: calc(0.6 * var(--u)); text-align: center; font-size: calc(2.6 * var(--u)); }
 #lights img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: calc(0.6 * var(--u)); }
-#lights .option:is(:hover, :focus-visible) { transform: translateY(calc(-0.5 * var(--u))); }
+:is(#modes .option, #lights .option, .drop:enabled):is(:hover, :focus-visible) { transform: translateY(calc(-0.5 * var(--u))); }
 
 /* ------------------------------------------------ driving */
 #map { position: absolute; left: calc(3.5 * var(--u)); bottom: calc(3.5 * var(--u)); width: calc(25 * var(--u)); height: calc(25 * var(--u)); border-radius: 50%; border: calc(0.5 * var(--u)) solid var(--white); box-shadow: 0 0 0 calc(0.45 * var(--u)) var(--blue), 0 calc(1 * var(--u)) calc(2 * var(--u)) rgb(20 26 60 / 0.4); background: #9cc56c; }
@@ -183,6 +198,11 @@ kbd { display: inline-block; min-width: 1.6em; margin-left: 0.18em; padding: 0.0
 .pause .board { left: 50%; top: 16%; transform: translateX(-50%); }
 .pause nav { inset: 32% auto auto 50%; transform: translateX(-50%); flex-direction: column; align-items: stretch; }
 .pause .sign { min-width: calc(36 * var(--u)); }
+.pause .music { display: grid; grid-template-columns: calc(17.5 * var(--u)) calc(16 * var(--u)); align-items: center; }
+/* Taller than it looks, for fingers. */
+.music input { -webkit-appearance: none; appearance: none; width: 100%; height: calc(6 * var(--u)); margin: calc(-1.25 * var(--u)) 0; background: linear-gradient(90deg, var(--white) var(--level), rgb(251 250 244 / 0.35) 0) center / 100% calc(0.9 * var(--u)) no-repeat; outline: none; cursor: pointer; }
+.music input::-webkit-slider-thumb { -webkit-appearance: none; width: calc(2.8 * var(--u)); height: calc(2.8 * var(--u)); border: calc(0.42 * var(--u)) solid var(--ink); border-radius: 50%; background: var(--yellow); }
+.music input::-moz-range-thumb { box-sizing: border-box; width: calc(2.8 * var(--u)); height: calc(2.8 * var(--u)); border: calc(0.42 * var(--u)) solid var(--ink); border-radius: 50%; background: var(--yellow); }
 .loading { background: var(--ink); }
 #ui[data-screen='loading'] > .loading { transition: none; }
 .loading img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -198,6 +218,12 @@ kbd { display: inline-block; min-width: 1.6em; margin-left: 0.18em; padding: 0.0
 /* A phone on its side: no room for both lists above the buttons. */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .offers { grid-auto-flow: column; align-items: start; }
+  .postcard { display: none; }
+  .desk { grid-template-columns: 1fr; inset: calc(14 * var(--u)) calc(6 * var(--u)) calc(13 * var(--u)); }
+  .choices { grid-template-columns: 4fr 6fr 6fr; align-items: end; }
+  .extras, #modes { grid-template-columns: 1fr; }
+  .pause .board { top: 5%; }
+  .pause nav { top: 26%; display: grid; grid-template-columns: auto auto; }
 }
 @media (max-aspect-ratio: 1/1) {
   :root { --u: clamp(5px, 1.25vw, 14px); }
@@ -206,6 +232,9 @@ kbd { display: inline-block; min-width: 1.6em; margin-left: 0.18em; padding: 0.0
   .demo { top: calc(48.5 * var(--u)); }
   .desk { grid-template-columns: 1fr; inset: calc(15 * var(--u)) calc(5 * var(--u)) calc(16 * var(--u)); align-content: center; gap: calc(3 * var(--u)); }
   .garage .card { bottom: calc(17 * var(--u)); }
+  /* The postcard gets what height the choices leave it. */
+  .track { --u: clamp(5px, min(1.25vw, 0.72vh), 14px); }
+  .postcard { max-width: min(100%, calc((100vh - 90 * var(--u)) * 1.5)); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01s !important; transition-duration: 0.01s !important; }

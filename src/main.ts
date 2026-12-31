@@ -47,6 +47,7 @@ const input = new Input(handheld ? 'touch' : 'keyboard', tilt);
 const hud = new Hud();
 const menu = new Menu({ car: carNames.find((n) => n === q.get('car')) ?? 'hobby', mode: q.get('mode') === 'track' ? 'track' : 'open', light: moodFromUrl(q) ?? 'day' }, act);
 menu.muted(Sound.muted);
+menu.music = Sound.volume;
 menu.tilting(tilt.on);
 menu.tiltable(tilt.there);
 app.installable((on) => menu.installable(on));
@@ -195,6 +196,7 @@ async function drive() {
 let keysFor = 0; // seconds the list of keys stays up
 
 function act(a: Action) {
+  if (a === 'music') return sound?.turn(menu.music);
   if (busy) return;
   const s = menu.screen;
   if (a === 'mute') {
@@ -268,7 +270,10 @@ function press(p: Press) {
   }
   if (s === 'loading' || busy) return;
   if (p === 'confirm') menu.confirm();
-  else if (p === 'pause' || p === 'back') act(s === 'pause' ? 'resume' : 'back');
+  else if (p === 'pause' || p === 'back') {
+    if (menu.close()) sound?.back();
+    else act(s === 'pause' ? 'resume' : 'back');
+  }
   else if (p === 'up' || p === 'down' || p === 'left' || p === 'right') {
     if (menu.move(p)) sound?.move();
   }
@@ -286,6 +291,8 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerdown', (e) => (hand = e.clientX));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && menu.screen === 'drive') menu.show('pause');
+  if (document.hidden) sound?.sleep();
+  else sound?.wake();
 });
 // Full screen, the browser keeps Esc to leave it: ask for it back, it is our pause. Where it isn't given, leaving pauses.
 document.addEventListener('fullscreenchange', () => {
@@ -332,6 +339,8 @@ function frame(stamp: number) {
   post.fade += (fading - post.fade) * ease(fading ? 16 : 7, dt);
   const s = menu.screen;
   sound?.level(s === 'drive' && !busy ? 1 : 0);
+  // The radio comes on with the loading picture, and stays on in the pause.
+  sound?.music(!Sound.volume ? null : s === 'title' || s === 'garage' || s === 'track' ? 'menu' : menu.radio);
   renderer.info.reset();
   if (inGarage) showGarage(dt);
   else if (s !== 'loading') showRoad(s, dt);

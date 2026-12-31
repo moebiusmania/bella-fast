@@ -1,9 +1,21 @@
+import menuTune from '../../music/00-menu.mp3';
+import crossoverTune from '../../music/01-crossover.mp3';
+import danceTune from '../../music/02-dance.mp3';
 import type { Voice } from '../render/carmodel';
 import { clamp } from '../sim/geom';
 
-/** All sound is made here, note by note: nothing is sampled. To be made once the player has touched something. */
+/** All sound is made here, note by note: only the music is a recording. To be made once the player has touched something. */
 const GEARS = [14, 24, 34, 44, 62]; // m/s at which each gear runs out
 const SOFT = 0.05;
+/** The music. Every tune comes to an end; it starts `again` that many seconds in, once the end has rung out, on the beat. */
+const TUNES = {
+  menu: { url: menuTune, again: 161.03 },
+  crossover: { url: crossoverTune, again: 185.67 },
+  dance: { url: danceTune, again: 188.89 },
+};
+export type Tune = keyof typeof TUNES;
+/** What the car's radio gets. */
+export type Station = Exclude<Tune, 'menu'>;
 /** Engines: how high they turn, how bright they sound, how loud they breathe, how hard they knock; and the horn that goes with them. */
 const ENGINES = {
   twin: { pitch: 1, bright: 1, breath: 1, knock: 0, horn: [415, 523], honk: [[0, 0.11], [0.17, 0.3]] },
@@ -30,6 +42,7 @@ export class Sound {
   private engine: { oscs: [OscillatorNode, number][]; filter: BiquadFilterNode; gain: GainNode; growl: GainNode; knock: GainNode };
   private loops: Record<'screech' | 'wind' | 'gravel' | 'nitro' | 'spray' | 'hum', { gain: GainNode; filter: BiquadFilterNode }>;
   private voice: { tones: [OscillatorNode, number][]; waver: OscillatorNode; depth: GainNode; gain: GainNode };
+  private tune: { name: Tune; gain: GainNode; source?: AudioBufferSourceNode } | null = null;
   private air: GainNode;
   private airTimer = 0;
   private night = false;
@@ -38,6 +51,8 @@ export class Sound {
   private lastThump = 0;
   private boosted = false;
   static muted = localStorage.getItem('bella-fast.muted') === '1';
+  /** The music's, 0..1. */
+  static volume = Number(localStorage.getItem('bella-fast.music') ?? 0.7);
 
   constructor() {
     const { ctx } = this;
@@ -136,6 +151,49 @@ export class Sound {
   /** Browsers keep it quiet until the player does something. */
   wake() {
     if (this.ctx.state !== 'running') void this.ctx.resume(); // iPads also call it "interrupted"
+  }
+
+  /** Out of sight, out of hearing. */
+  sleep() {
+    void this.ctx.suspend();
+  }
+
+  /** Sets how loud the music is. */
+  turn(volume: number) {
+    Sound.volume = volume;
+    localStorage.setItem('bella-fast.music', String(volume));
+    this.tune?.gain.gain.setTargetAtTime(volume, this.ctx.currentTime, SOFT);
+  }
+
+  /** What to play, from the top each time it changes; null for nothing. Can be told every frame. */
+  music(name: Tune | null) {
+    if (name === (this.tune?.name ?? null)) return;
+    if (this.tune) {
+      const { gain, source } = this.tune;
+      this.tune = null; // unpacked it takes some 70 MB: not kept for later
+      gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
+      source?.stop(this.ctx.currentTime + 1.5);
+    }
+    if (!name) return;
+    const gain = this.ctx.createGain();
+    gain.gain.value = Sound.volume;
+    gain.connect(this.master);
+    this.tune = { name, gain };
+    this.play(this.tune).catch((e) => console.warn('No music', e)); // the game goes on without
+  }
+
+  private async play(tune: NonNullable<Sound['tune']>) {
+    const { url, again } = TUNES[tune.name];
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    const buffer = await this.ctx.decodeAudioData(await res.arrayBuffer());
+    if (this.tune !== tune) return; // something else is on by now
+    const s = (tune.source = this.ctx.createBufferSource());
+    s.buffer = buffer;
+    s.loop = true;
+    s.loopEnd = again;
+    s.connect(tune.gain);
+    s.start();
   }
 
   private source(to: AudioNode): AudioBufferSourceNode {

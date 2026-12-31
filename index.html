@@ -28,6 +28,7 @@
         <p class="demo">DEMO</p>
         <button class="sign" data-do="next" data-first>Nuova partita</button>
         <nav>
+          <button class="panel" data-do="mute"></button>
           <button class="panel" data-do="full" id="full" hidden></button>
           <button class="panel" data-do="install" id="install" hidden>Installa</button>
         </nav>
@@ -59,6 +60,10 @@
             <span class="stamp" aria-hidden="true"><canvas id="stamp-map" width="220" height="260"></canvas></span>
           </figure>
           <div class="choices">
+            <div class="extras">
+              <button class="drop" data-open="radio" aria-haspopup="dialog"><small>Radio</small><span id="radio-is"></span></button>
+              <button class="drop" aria-haspopup="dialog" disabled><small>Modificatori</small><span>In arrivo</span></button>
+            </div>
             <fieldset id="modes"><legend>Percorso</legend></fieldset>
             <fieldset id="lights"><legend>Condizioni</legend></fieldset>
           </div>
@@ -67,6 +72,7 @@
           <button class="sign back" data-do="back">Indietro</button>
           <button class="sign go" data-do="next" data-first>Bella Fast!</button>
         </nav>
+        <dialog id="radio" aria-label="Radio"><fieldset id="stations"><legend>Radio</legend></fieldset></dialog>
       </section>
 
       <section class="hud" aria-hidden="true" data-finger>
@@ -98,7 +104,8 @@
           <button class="sign" data-do="resume" data-first>Riprendi</button>
           <button class="sign" data-do="rescue">Rimetti in strada</button>
           <button class="sign" data-do="restart">Ricomincia</button>
-          <button class="sign" data-do="mute" id="mute"></button>
+          <button class="sign" data-do="mute"></button>
+          <label class="sign music"><span id="music-is"></span><input type="range" id="music" min="0" max="100" step="10" aria-label="Volume della musica" /></label>
           <button class="sign touch" data-do="tilt" id="tilt"></button>
           <button class="sign back" data-do="menu">Torna al menu</button>
         </nav>
