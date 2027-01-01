@@ -449,7 +449,7 @@ function showRoad(s: typeof menu.screen, dt: number) {
   lamps.tail.value = lit;
   model.object.updateMatrixWorld();
   model.shine(beam);
-  if (!still) fx.update(car, dt, cam);
+  if (!still) fx.update(car, dt, cam, !film && menu.sparks);
   world.update(cam, model.object.position, time);
   post.look = world.mood.grade;
   post.motion = !still && !calm;

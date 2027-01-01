@@ -15,6 +15,7 @@ const SPRAY = new THREE.Color('#e6f4f6');
 const RUBBER = new THREE.Color(0.02, 0.02, 0.026);
 const FURROW = new THREE.Color(0.16, 0.1, 0.05);
 const SPARK = new THREE.Color(9, 4.2, 1.1);
+const IRON = new THREE.Color(10, 7.8, 0.1);
 const BLADE = new THREE.Color(0.2, 0.36, 0.05);
 const AIR = new THREE.Color(0.7, 0.8, 1);
 const MOTE = new THREE.Color(0.5, 3.4, 2.2);
@@ -27,7 +28,7 @@ export class Effects {
   private skids = new Skids();
   private flames = new Flames();
   private glow = new Glow();
-  private owed = { smoke: 0, dust: 0, spray: 0, air: 0, wake: 0, motes: 0 };
+  private owed = { smoke: 0, dust: 0, spray: 0, air: 0, wake: 0, motes: 0, strikes: 0 };
   private wheels: Wheels | null = null;
 
   constructor(
@@ -76,7 +77,8 @@ export class Effects {
       this.puffs.add({ x: x + (Math.random() - 0.5), y: 0.3, z: z + (Math.random() - 0.5), vx: nx * 3 + (Math.random() - 0.5) * 4, vy: 1 + Math.random(), vz: nz * 3 + (Math.random() - 0.5) * 4, size: 0.5, grow: 1.6, life: 0.9, color: SMOKE, alpha: 0.4, weight: 0 });
   }
 
-  update(car: Car, dt: number, camera: THREE.Camera) {
+  /** `grinding`: nitro and drifting strike sparks from the wheels. */
+  update(car: Car, dt: number, camera: THREE.Camera, grinding: boolean) {
     const eye = new THREE.Vector3().setFromMatrixPosition(camera.matrixWorld);
     this.flames.update(car.boosting, dt);
     const fx = -Math.sin(car.heading);
@@ -117,6 +119,13 @@ export class Effects {
     emit('motes', !wheels && rubbing > 0.25 ? 80 * rubbing * Math.min(1, v / 14) : 0, () => {
       const { x, z, out } = pick();
       this.sparks.add({ x: x + out[0] * 0.12, y: car.y + 0.45 + r() * 0.3, z: z + out[1] * 0.12, vx: car.vx * 0.3 + out[0] * 0.6 + r(), vy: 0.6 + Math.random() * 1.4, vz: car.vz * 0.3 + out[1] * 0.6 + r(), life: 0.45 + Math.random() * 0.5, width: 0.01, trail: 0.028, color: MOTE, gravity: -0.8, bounce: 0 });
+    });
+    // Iron on iron: every strike throws a handful, from any wheel, somewhere along the way of this frame.
+    emit('strikes', grinding && moving && dry ? 45 * Math.max(car.boosting ? 1 : 0, car.drift) : 0, () => {
+      const w = wheels ? touching[Math.floor(Math.random() * 4)] : pick();
+      const ago = Math.random() * dt;
+      for (let i = 0; i < 9; i++)
+        this.sparks.add({ x: w.x - car.vx * ago, y: car.y + (wheels ? 0.06 : 0.4), z: w.z - car.vz * ago, vx: car.vx * (0.45 + Math.random() * 0.45) + r() * 7, vy: 0.5 + Math.random() * 4, vz: car.vz * (0.45 + Math.random() * 0.45) + r() * 7, life: 0.2 + Math.random() * 0.45, width: 0.009, trail: 0.03, color: IRON, gravity: 12, bounce: 0.4 });
     });
     emit('smoke', wheels && rubbing > 0.25 ? 70 * rubbing * Math.min(1, v / 14) : 0, () => {
       const w = pick();

@@ -59,9 +59,10 @@ const RADIO: { station: Station; name: string }[] = [
   { station: 'pop', name: 'Pop' },
 ];
 /** Jokes that change the drive. Any number of them can be on. */
-type Modifier = 'duel';
+type Modifier = 'duel' | 'sparks';
 const MODIFIERS: { modifier: Modifier; name: string; about: string }[] = [
   { modifier: 'duel', name: 'Truzzo o Punk?', about: 'Alterna i due ogni 30 secondi. Non esistono alternative.' },
+  { modifier: 'sparks', name: 'the clever-son', about: 'Facciamo scintille!' },
 ];
 const NOTES = ['Si scalda il motore', 'Si gonfiano le gomme', 'Si dà una lucidata', 'Si fa il pieno'];
 const PAINTINGS = [1444986486, 2540206707, 3870801744].map((n) => `${import.meta.env.BASE_URL}loading/zona_industriale_${n}.webp`);
@@ -119,6 +120,11 @@ export class Menu {
   /** What the radio plays on the drive; several tunes take turns. */
   get playing(): Station[] {
     return this.modifiers.has('duel') ? ['dance', 'punk'] : [this.radio];
+  }
+
+  /** Whether nitro and drifting strike sparks. */
+  get sparks(): boolean {
+    return this.modifiers.has('sparks');
   }
 
   /** Puts a car on the turntable: its plate, its words, its paints. */
