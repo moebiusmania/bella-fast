@@ -340,7 +340,7 @@ function frame(stamp: number) {
   const s = menu.screen;
   sound?.level(s === 'drive' && !busy ? 1 : 0);
   // The radio comes on with the loading picture, and stays on in the pause.
-  sound?.music(!Sound.volume ? null : s === 'title' || s === 'garage' || s === 'track' ? 'menu' : menu.radio);
+  sound?.music(...(!Sound.volume ? [] : s === 'title' || s === 'garage' || s === 'track' ? (['menu'] as const) : menu.playing));
   renderer.info.reset();
   if (inGarage) showGarage(dt);
   else if (s !== 'loading') showRoad(s, dt);

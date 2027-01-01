@@ -19,7 +19,7 @@ Use rtk and caveman as much as possible:
 ```sh
 bun run dev                     # Vite dev server
 bun run build                   # tsc --noEmit + vite build (type check is part of the build)
-bun test                        # headless tests: sim, session, rig, touch and tilt, pace
+bun test                        # headless tests: sim, session, rig, touch and tilt, pace, music
 bun test -t 'nitro'             # run a single test by name pattern
 bun run art                     # lists what can be rebuilt: car, protector, ufo, garage, town, light [mood], all (Blender + Python)
 python3 scripts/gen_icon.py     # the app's icons, from the car's Blender file -> public/icons
@@ -56,7 +56,7 @@ URL parameters: `?car=protector|ufo`, `?mode=track`, `?light=day|morning|afterno
 
 **Interface** (`src/ui/`): made of Italian road furniture. Direction signs are buttons, the car's name is a number plate, conditions are postcards (`scripts/postcards.sh` makes them from `?eye` screenshots). Sizes use the `--u` unit. Fonts: Lilita One for the logo and big numbers, Barlow Condensed for the rest; the other `@fontsource` packages are read by `art/glyphs.py` for the shop signs.
 
-**Tests** encode the design invariants: circuit corners wider than the barrier offset and sections never touching; an autopilot laps without hitting barriers; braking, reverse and nitro; reversing over the line doesn't count a lap; every street connects and the start is on tarmac; the car stops at walls and the fence; hovering on the water; countdown, best lap and rescue. Changing roads or car constants should keep these passing.
+**Tests** encode the design invariants: circuit corners wider than the barrier offset and sections never touching; an autopilot laps without hitting barriers; braking, reverse and nitro; reversing over the line doesn't count a lap; every street connects and the start is on tarmac; the car stops at walls and the fence; hovering on the water; countdown, best lap and rescue; tunes sharing the radio take turns. Changing roads or car constants should keep these passing.
 
 ## Assets
 
@@ -65,3 +65,4 @@ URL parameters: `?car=protector|ufo`, `?mode=track`, `?light=day|morning|afterno
 - `scripts/gen_textures.py`, `gen_skyboxes.py`, `gen_loading.py` make ground textures, sky panoramas (PNG masters for the bake, WebP copies for the game) and loading paintings through a local ComfyUI at `localhost:8188`; `gen_asphalt.py` is procedural.
 - `drafts/` holds concept art, the map image and the original loading paintings; `renders/` preview GIFs; `prompts/` music-generation prompts for the soundtrack.
 - `music/` holds the soundtrack, made with Suno from `prompts/suno/` and imported by `src/game/audio.ts`. A new station: a file there, a line in `TUNES` (`src/game/audio.ts`) with where it starts again, on the beat (a new recording needs a new one), and a line in `RADIO` (`src/ui/menu.ts`).
+- Modifiers ("Modificatori" on the track screen) are in `MODIFIERS` (`src/ui/menu.ts`); any number can be on, and the screen only says how many. The first, `duel`, takes the radio over: `Sound.music()` given several tunes runs them side by side and fades from one to the next every `TURN` seconds.

@@ -54,7 +54,14 @@ const LIGHTS: { light: MoodName; name: string }[] = [
 ];
 const RADIO: { station: Station; name: string }[] = [
   { station: 'crossover', name: 'Crossover' },
-  { station: 'dance', name: 'Dance' },
+  { station: 'dance', name: 'Truzzo' },
+  { station: 'punk', name: 'Punk' },
+  { station: 'pop', name: 'Pop' },
+];
+/** Jokes that change the drive. Any number of them can be on. */
+type Modifier = 'duel';
+const MODIFIERS: { modifier: Modifier; name: string; about: string }[] = [
+  { modifier: 'duel', name: 'Truzzo o Punk?', about: 'Alterna i due ogni 30 secondi. Non esistono alternative.' },
 ];
 const NOTES = ['Si scalda il motore', 'Si gonfiano le gomme', 'Si dà una lucidata', 'Si fa il pieno'];
 const PAINTINGS = [1444986486, 2540206707, 3870801744].map((n) => `${import.meta.env.BASE_URL}loading/zona_industriale_${n}.webp`);
@@ -68,7 +75,8 @@ export class Menu {
   mode: Mode;
   light: MoodName;
   car: CarName;
-  radio: Station = RADIO[0].station;
+  private radio: Station = RADIO[0].station;
+  private modifiers = new Set<Modifier>();
   /** The paint last chosen for each car. */
   private painted = Object.fromEntries(CARS.map((c) => [c.car, c.paints[0]])) as Record<CarName, Paint>;
   private root = $('ui');
@@ -88,10 +96,12 @@ export class Menu {
     for (const { mode, name, about } of MODES) this.option('modes', mode, `${name}<small>${about}</small>`, () => (this.mode = mode));
     for (const { light, name } of LIGHTS) this.option('lights', light, `<img src="${photo(light)}" alt="">${name}`, () => (this.light = light));
     for (const { station, name } of RADIO) this.option('stations', station, name, () => (this.radio = station));
+    for (const { modifier, name, about } of MODIFIERS) this.option('jokes', modifier, `${name}<small>${about}</small>`, () => this.modifiers.delete(modifier) || this.modifiers.add(modifier), true);
     for (const b of this.root.querySelectorAll<HTMLElement>('[data-open]')) b.addEventListener('click', () => {
       $<HTMLDialogElement>(b.dataset.open!).showModal();
       this.first()?.focus({ focusVisible: true } as FocusOptions);
     });
+    for (const b of this.root.querySelectorAll('[data-close]')) b.addEventListener('click', () => this.close());
     for (const d of this.root.querySelectorAll('dialog')) d.addEventListener('click', (e) => e.target === d && this.close()); // beside the list
     for (const b of this.root.querySelectorAll<HTMLElement>('[data-do]')) b.addEventListener('click', () => this.act(b.dataset.do as Action));
     this.volume.addEventListener('input', () => {
@@ -106,6 +116,11 @@ export class Menu {
     return this.painted[this.car];
   }
 
+  /** What the radio plays on the drive; several tunes take turns. */
+  get playing(): Station[] {
+    return this.modifiers.has('duel') ? ['dance', 'punk'] : [this.radio];
+  }
+
   /** Puts a car on the turntable: its plate, its words, its paints. */
   private present(car: CarName) {
     const { name, from, about, paints } = CARS.find((c) => c.car === car)!;
@@ -117,10 +132,11 @@ export class Menu {
     for (const p of paints) this.option('paints', p.id, `<i style="background:${p.color}"></i>${p.name}`, () => (this.painted[car] = p));
   }
 
-  private option(group: string, value: string, html: string, choose: () => void) {
+  /** One to choose from a group; or, with `many`, to turn on and off beside the others. */
+  private option(group: string, value: string, html: string, choose: () => void, many = false) {
     const b = document.createElement('button');
     b.className = 'option';
-    b.setAttribute('role', 'radio');
+    b.setAttribute('role', many ? 'checkbox' : 'radio');
     b.dataset.value = value;
     b.innerHTML = html;
     const pick = () => {
@@ -128,18 +144,22 @@ export class Menu {
       this.reflect();
     };
     const set = $(group);
+    set.append(b);
+    if (many) return b.addEventListener('click', pick); // the list stays open for more
     if (!set.closest('dialog')) b.addEventListener('focus', pick); // a list that was opened waits for a yes
     b.addEventListener('click', () => {
       pick();
       if (!this.close()) this.first()?.focus({ focusVisible: true } as FocusOptions); // chosen: on to the way out
     });
     set.setAttribute('role', 'radiogroup');
-    set.append(b);
   }
 
   private reflect() {
-    for (const b of this.root.querySelectorAll<HTMLElement>('.option')) b.setAttribute('aria-checked', String([this.car, this.mode, this.light, this.paint.id, this.radio].includes(b.dataset.value!)));
+    for (const b of this.root.querySelectorAll<HTMLElement>('.option')) b.setAttribute('aria-checked', String([this.car, this.mode, this.light, this.paint.id, this.radio, ...this.modifiers].includes(b.dataset.value!)));
     $('radio-is').textContent = RADIO.find((r) => r.station === this.radio)!.name;
+    $<HTMLButtonElement>('radio-set').disabled = this.modifiers.has('duel'); // it has its own music
+    const { size } = this.modifiers;
+    $('modifiers-are').textContent = size ? `${size} ${size > 1 ? 'attivi' : 'attivo'}` : 'Nessuno';
     const img = $<HTMLImageElement>('card-photo');
     if (!img.src.endsWith(photo(this.light))) img.src = photo(this.light);
     Minimap.stamp($<HTMLCanvasElement>('stamp-map'), buildLevel(this.mode));
@@ -159,7 +179,9 @@ export class Menu {
   }
 
   private first() {
-    return (this.list ?? this.root).querySelector<HTMLElement>(this.list ? '[aria-checked="true"]' : `section.${this.screen} [data-first]`);
+    const { list } = this;
+    if (list) return list.querySelector<HTMLElement>('[aria-checked="true"]') ?? list.querySelector<HTMLElement>('.option');
+    return this.root.querySelector<HTMLElement>(`section.${this.screen} [data-first]`);
   }
 
   show(screen: Screen) {

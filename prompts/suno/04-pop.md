@@ -3,28 +3,28 @@
 **Mode:** Custom, Instrumental on
 
 ## Title
-Bella Fast (Summer Pop)
+Bella Fast (Pop)
 
 ## Style of Music
 ```
-instrumental early 2000s European summer pop hit, guitar-driven pop rock with light Latin percussion, 108 BPM, strummed acoustic guitar, clean chorus electric guitar arpeggios, live drums layered with a programmed loop, congas and tambourine, melodic bass, warm string pads, the tune carried by a bright lead guitar and a whistle-like synth, huge simple chorus hook that sticks at first listen, major key, carefree and a little nostalgic, windows down on a country road in a tiny car, Italian summer radio in 2002, glossy polished production, no vocals
+instrumental early 2000s European mainstream pop, melodic radio pop song played by a band, 112 BPM, live pop drums with a solid backbeat and handclaps, warm melodic electric bass, bright strummed guitars, chiming clean electric guitar riff, piano chords, soft string pads, a singable lead melody carried by electric guitar and a warm synth, clear verse and chorus songwriting, big catchy chorus hook that sticks at first listen, major key, optimistic and a little nostalgic, sunny drive in 2002, polished glossy production, no vocals
 ```
 
 ## Exclude Styles
 ```
-vocals, singing, choir, rap, humming, autotune, distorted metal guitar, dark, slow ballad, reggaeton, tropical house, modern hyperpop, trap hi-hats
+vocals, singing, choir, rap, humming, autotune, vocoder, whistling, Latin percussion, congas, reggaeton, dance, EDM, eurodance, trance, house, disco, four-on-the-floor kick, club beat, distorted metal guitar, dark, slow ballad, trap hi-hats
 ```
 
 ## Lyrics (structure only)
 ```
 [Instrumental]
-[Intro: strummed acoustic guitar, tambourine, whistle-like synth hook]
-[Verse: lead guitar melody, bass and light drums]
-[Pre-Chorus: string pads rise, congas]
-[Chorus: big hook, lead guitar and synth together]
-[Verse: electric guitar arpeggios answer the melody]
+[Intro: clean electric guitar riff, then the band comes in]
+[Verse: lead melody on guitar, bass and relaxed drums]
+[Pre-Chorus: piano and string pads rise, drum fill]
+[Chorus: big hook, guitar and synth together, handclaps]
+[Verse: piano answers the melody]
 [Chorus: full band]
-[Bridge: acoustic guitar and strings, handclaps enter]
+[Bridge: piano and strings, drums hold back]
 [Final Chorus: key change up, full energy]
-[Outro: hook once more, clean ending on the last chord]
+[Outro: guitar riff once more, clean ending on the last chord]
 ```

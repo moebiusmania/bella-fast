@@ -61,8 +61,8 @@
           </figure>
           <div class="choices">
             <div class="extras">
-              <button class="drop" data-open="radio" aria-haspopup="dialog"><small>Radio</small><span id="radio-is"></span></button>
-              <button class="drop" aria-haspopup="dialog" disabled><small>Modificatori</small><span>In arrivo</span></button>
+              <button class="drop" data-open="radio" id="radio-set" aria-haspopup="dialog"><small>Radio</small><span id="radio-is"></span></button>
+              <button class="drop" data-open="modifiers" aria-haspopup="dialog"><small>Modificatori</small><span id="modifiers-are"></span></button>
             </div>
             <fieldset id="modes"><legend>Percorso</legend></fieldset>
             <fieldset id="lights"><legend>Condizioni</legend></fieldset>
@@ -73,6 +73,10 @@
           <button class="sign go" data-do="next" data-first>Bella Fast!</button>
         </nav>
         <dialog id="radio" aria-label="Radio"><fieldset id="stations"><legend>Radio</legend></fieldset></dialog>
+        <dialog id="modifiers" aria-label="Modificatori">
+          <fieldset id="jokes"><legend>Modificatori</legend></fieldset>
+          <button class="sign back" data-close>Fatto</button>
+        </dialog>
       </section>
 
       <section class="hud" aria-hidden="true" data-finger>

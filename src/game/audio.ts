@@ -1,6 +1,8 @@
 import menuTune from '../../music/00-menu.mp3';
 import crossoverTune from '../../music/01-crossover.mp3';
 import danceTune from '../../music/02-dance.mp3';
+import punkTune from '../../music/03-punk.mp3';
+import popTune from '../../music/04-pop.mp3';
 import type { Voice } from '../render/carmodel';
 import { clamp } from '../sim/geom';
 
@@ -12,10 +14,14 @@ const TUNES = {
   menu: { url: menuTune, again: 161.03 },
   crossover: { url: crossoverTune, again: 185.67 },
   dance: { url: danceTune, again: 188.89 },
+  punk: { url: punkTune, again: 134.55 },
+  pop: { url: popTune, again: 160.08 },
 };
 export type Tune = keyof typeof TUNES;
 /** What the car's radio gets. */
 export type Station = Exclude<Tune, 'menu'>;
+/** s: how long each tune is heard when several share the radio. */
+const TURN = 30;
 /** Engines: how high they turn, how bright they sound, how loud they breathe, how hard they knock; and the horn that goes with them. */
 const ENGINES = {
   twin: { pitch: 1, bright: 1, breath: 1, knock: 0, horn: [415, 523], honk: [[0, 0.11], [0.17, 0.3]] },
@@ -42,7 +48,8 @@ export class Sound {
   private engine: { oscs: [OscillatorNode, number][]; filter: BiquadFilterNode; gain: GainNode; growl: GainNode; knock: GainNode };
   private loops: Record<'screech' | 'wind' | 'gravel' | 'nitro' | 'spray' | 'hum', { gain: GainNode; filter: BiquadFilterNode }>;
   private voice: { tones: [OscillatorNode, number][]; waver: OscillatorNode; depth: GainNode; gain: GainNode };
-  private tune: { name: Tune; gain: GainNode; source?: AudioBufferSourceNode } | null = null;
+  /** The music that is on: its tunes, and since when and which of them is heard. */
+  private tune: { names: string; gain: GainNode; parts: { source: AudioBufferSourceNode; gain: GainNode }[]; since: number; turn: number } | null = null;
   private air: GainNode;
   private airTimer = 0;
   private night = false;
@@ -165,35 +172,54 @@ export class Sound {
     this.tune?.gain.gain.setTargetAtTime(volume, this.ctx.currentTime, SOFT);
   }
 
-  /** What to play, from the top each time it changes; null for nothing. Can be told every frame. */
-  music(name: Tune | null) {
-    if (name === (this.tune?.name ?? null)) return;
+  /** What to play, from the top each time it changes; nothing for silence. Several tunes run side by side and are heard in turns. To be told every frame. */
+  music(...names: Tune[]) {
+    if (names.join() === (this.tune?.names ?? '')) return this.pass();
     if (this.tune) {
-      const { gain, source } = this.tune;
-      this.tune = null; // unpacked it takes some 70 MB: not kept for later
+      const { gain, parts } = this.tune;
+      this.tune = null; // unpacked a tune takes some 70 MB: not kept for later
       gain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
-      source?.stop(this.ctx.currentTime + 1.5);
+      for (const { source } of parts) source.stop(this.ctx.currentTime + 1.5);
     }
-    if (!name) return;
+    if (!names.length) return;
     const gain = this.ctx.createGain();
     gain.gain.value = Sound.volume;
     gain.connect(this.master);
-    this.tune = { name, gain };
-    this.play(this.tune).catch((e) => console.warn('No music', e)); // the game goes on without
+    this.tune = { names: names.join(), gain, parts: [], since: 0, turn: 0 };
+    this.play(this.tune, names).catch((e) => console.warn('No music', e)); // the game goes on without
   }
 
-  private async play(tune: NonNullable<Sound['tune']>) {
-    const { url, again } = TUNES[tune.name];
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`${url}: ${res.status}`);
-    const buffer = await this.ctx.decodeAudioData(await res.arrayBuffer());
+  private async play(tune: NonNullable<Sound['tune']>, names: Tune[]) {
+    const buffers = await Promise.all(names.map(async (name) => {
+      const { url } = TUNES[name];
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      return this.ctx.decodeAudioData(await res.arrayBuffer());
+    }));
     if (this.tune !== tune) return; // something else is on by now
-    const s = (tune.source = this.ctx.createBufferSource());
-    s.buffer = buffer;
-    s.loop = true;
-    s.loopEnd = again;
-    s.connect(tune.gain);
-    s.start();
+    tune.since = this.ctx.currentTime;
+    tune.parts = names.map((name, i) => {
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffers[i];
+      source.loop = true;
+      source.loopEnd = TUNES[name].again;
+      const gain = this.ctx.createGain();
+      gain.gain.value = i ? 0 : 1;
+      source.connect(gain).connect(tune.gain);
+      source.start(tune.since);
+      return { source, gain };
+    });
+  }
+
+  /** Fades over to the next tune when the one that is heard has had its turn. By the audio's clock, which stands still while the page is out of sight. */
+  private pass() {
+    if (!this.tune || this.tune.parts.length < 2) return;
+    const { parts, since } = this.tune;
+    const now = this.ctx.currentTime;
+    const turn = Math.floor((now - since) / TURN) % parts.length;
+    if (turn === this.tune.turn) return;
+    this.tune.turn = turn;
+    parts.forEach(({ gain }, i) => gain.gain.setTargetAtTime(i === turn ? 1 : 0, now, 0.6)); // over in about 2 s
   }
 
   private source(to: AudioNode): AudioBufferSourceNode {
